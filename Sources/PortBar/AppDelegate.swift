@@ -9,7 +9,8 @@ final class GlassPanel: NSPanel {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    /// Width is fixed; height is the starting/maximum value — the panel shrinks to fit its content.
+    /// The window never resizes: it's always this size, and the glass panel inside is only as tall as its content.
+    /// The rest of the window is fully transparent, so clicks there fall through to whatever is underneath.
     static let size = NSSize(width: 440, height: 600)
     static let cornerRadius: CGFloat = 22
 
@@ -25,14 +26,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var keyMonitor: Any?
     private var timer: Timer?
     private var ticks = 0
-    private var panelHeight: CGFloat = 220
-    /// Screen y of the panel's top edge, so resizing keeps it hanging from the same place.
+    /// Screen y of the panel's top edge.
     private var panelTop: CGFloat = 0
+    /// Where showPanel last put the window, to tell our own moves apart from user drags.
+    private var placedOrigin: NSPoint = .zero
     /// Set once the user drags the panel: it then stays open on outside clicks and keeps its position.
     private var detached = false
     /// Where the user last dragged the panel (top-left), used when there's no menu bar icon to hang from.
     private var draggedTopLeft: NSPoint?
-    private var movingProgrammatically = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -102,48 +103,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.isReleasedWhenClosed = false
         panel.delegate = self
 
-        // A plain container that always matches the window; the glass and the SwiftUI content are siblings inside it,
-        // both autoresizing, so the content can never end up offset from the window.
-        let container = NSView(frame: NSRect(origin: .zero, size: Self.size))
-        container.autoresizesSubviews = true
-
-        let background: NSView
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView(frame: container.bounds)
-            glass.cornerRadius = Self.cornerRadius
-            background = glass
-        } else {
-            let blur = NSVisualEffectView(frame: container.bounds)
-            blur.material = .hudWindow
-            blur.blendingMode = .behindWindow
-            blur.state = .active
-            blur.wantsLayer = true
-            blur.layer?.cornerRadius = Self.cornerRadius
-            blur.layer?.cornerCurve = .continuous
-            blur.layer?.masksToBounds = true
-            background = blur
-        }
-        background.autoresizingMask = [.width, .height]
-        container.addSubview(background)
-
         let hosting = NSHostingView(rootView: PanelView(
             store: store,
             settings: settings,
             updater: updater,
             close: { [weak self] in self?.hidePanel() },
-            onHeightChange: { [weak self] h in self?.resizePanel(to: h) }
+            dismissFromOutside: { [weak self] in
+                guard let self, !self.detached else { return }
+                self.hidePanel()
+            },
+            onHeightChange: { [weak self] _ in
+                // The visible shape changed; the window server caches the shadow outline.
+                DispatchQueue.main.async { self?.panel.invalidateShadow() }
+            }
         ))
-        hosting.frame = container.bounds
-        hosting.autoresizingMask = [.width, .height]
+        hosting.frame = NSRect(origin: .zero, size: Self.size)
         hosting.sizingOptions = []
-        // Clip content to the rounded shape so nothing pokes past the glass corners.
-        hosting.wantsLayer = true
-        hosting.layer?.cornerRadius = Self.cornerRadius
-        hosting.layer?.cornerCurve = .continuous
-        hosting.layer?.masksToBounds = true
-        container.addSubview(hosting)
-
-        panel.contentView = container
+        panel.contentView = hosting
         return panel
     }
 
@@ -183,7 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         panelTop = origin.y
         detached = false
-        applyFrame(NSRect(x: origin.x, y: panelTop - panelHeight, width: width, height: panelHeight))
+        placedOrigin = NSPoint(x: origin.x, y: panelTop - Self.size.height)
+        panel.setFrame(NSRect(origin: placedOrigin, size: Self.size), display: true)
+        DispatchQueue.main.async { self.panel.invalidateShadow() }
 
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
@@ -207,26 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func resizePanel(to height: CGFloat) {
-        let h = min(ceil(height), Self.size.height)
-        guard h > 0, abs(h - panelHeight) >= 1 else { return }
-        panelHeight = h
-        if panel.isVisible {
-            applyFrame(NSRect(x: panel.frame.minX, y: panelTop - h, width: Self.size.width, height: h))
-        }
-    }
-
-    private func applyFrame(_ frame: NSRect) {
-        movingProgrammatically = true
-        panel.setFrame(frame, display: true)
-        movingProgrammatically = false
-        // The window server caches the shadow shape; refresh it after layout or the old outline shows at the corners.
-        DispatchQueue.main.async { self.panel.invalidateShadow() }
-    }
-
     func windowDidMove(_ notification: Notification) {
-        guard !movingProgrammatically, panel.isVisible else { return }
-        // The user dragged the panel: keep it where they put it.
+        // Only showPanel places the window programmatically; any other position means the user dragged it.
+        guard panel.isVisible, panel.frame.origin != placedOrigin else { return }
+        placedOrigin = panel.frame.origin
         detached = true
         panelTop = panel.frame.maxY
         draggedTopLeft = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)

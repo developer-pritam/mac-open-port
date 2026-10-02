@@ -110,7 +110,9 @@ struct PanelView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var updater: Updater
     let close: () -> Void
-    /// Reports the panel's natural height so the window can shrink to fit (short when there's little to show).
+    /// A click in the transparent area below the panel (if the system delivers it to us rather than the app beneath).
+    let dismissFromOutside: () -> Void
+    /// Reports the panel's natural height (the visible glass shape changed).
     let onHeightChange: (CGFloat) -> Void
     @State private var confirmStopAll = false
     @State private var listHeight: CGFloat = 0
@@ -149,11 +151,18 @@ struct PanelView: View {
         .onPreferenceChange(ChromeHeightKey.self) { chromeHeight = $0 }
         .frame(width: AppDelegate.size.width)
         .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { g in Color.clear.preference(key: HeightKey.self, value: g.size.height) })
-        .onPreferenceChange(HeightKey.self) { onHeightChange($0) }
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .bottom) { bannerView }
         .animation(.snappy(duration: 0.25), value: store.banner)
+        // The glass is sized by SwiftUI layout, so it always matches the content exactly.
+        .background(GlassBackground(cornerRadius: AppDelegate.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: AppDelegate.cornerRadius, style: .continuous))
+        .background(GeometryReader { g in Color.clear.preference(key: HeightKey.self, value: g.size.height) })
+        .onPreferenceChange(HeightKey.self) { onHeightChange($0) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background {
+            // Fully transparent remainder of the window.
+            Color.clear.contentShape(Rectangle()).onTapGesture { dismissFromOutside() }
+        }
     }
 
     private var header: some View {
@@ -411,7 +420,7 @@ struct PanelView: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .glassCard(radius: 12)
             .padding(.horizontal, 16)
-            .padding(.bottom, 52)
+            .padding(.bottom, 50)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -675,5 +684,29 @@ struct WindowDragArea: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+/// The panel's glass: Liquid Glass on macOS 26, a behind-window blur before that.
+struct GlassBackground: NSViewRepresentable {
+    var cornerRadius: CGFloat
+
+    func makeNSView(context: Context) -> NSView {
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.cornerRadius = cornerRadius
+            return glass
+        }
+        let blur = NSVisualEffectView()
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        blur.wantsLayer = true
+        blur.layer?.cornerRadius = cornerRadius
+        blur.layer?.cornerCurve = .continuous
+        blur.layer?.masksToBounds = true
+        return blur
+    }
+
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
