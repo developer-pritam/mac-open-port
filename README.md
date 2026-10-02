@@ -121,7 +121,7 @@ PortBar/
 
 **Stopping** — `kill(pid, SIGTERM)`, then polls for up to 1.5 s. Processes that survive are offered a SIGKILL.
 
-**Panel** — a borderless, non-activating `NSPanel` at status-bar level. A plain container holds an `NSGlassEffectView` (macOS 26; `NSVisualEffectView` before that) and the `NSHostingView` side by side, both autoresizing with the window. The SwiftUI content reports its natural height and the panel resizes to fit, anchored under the menu bar; the list gets whatever height the header and footer leave and scrolls past that.
+**Panel** — a borderless, non-activating `NSPanel` at status-bar level hosting SwiftUI via `NSHostingView`. The window itself never resizes: it stays at its maximum size and is fully transparent, while the glass (`NSGlassEffectView` on macOS 26, `NSVisualEffectView` before that, wrapped for SwiftUI) is laid out as the content's background — so it always matches the content exactly. Clicks on the transparent remainder fall through to the app underneath. The list gets whatever height the header and footer leave and scrolls past that.
 
 **Shortcut** — Carbon `RegisterEventHotKey`, which needs no Accessibility permission. Re-launching the app (`applicationShouldHandleReopen`) also opens the panel, so it's reachable with the icon hidden.
 
