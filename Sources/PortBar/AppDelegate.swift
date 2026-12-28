@@ -11,8 +11,8 @@ final class GlassPanel: NSPanel {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// The window never resizes: it's always this size, and the glass panel inside is only as tall as its content.
     /// The rest of the window is fully transparent, so clicks there fall through to whatever is underneath.
-    static let size = NSSize(width: 440, height: 600)
-    static let cornerRadius: CGFloat = 22
+    static let size = NSSize(width: 400, height: 620)
+    static let cornerRadius: CGFloat = 16
 
     private let store = PortStore()
     private let settings = AppSettings()
@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private var statusItem: NSStatusItem!
     private var panel: GlassPanel!
+    private var settingsWindow: SettingsWindowController?
     private var clickMonitor: Any?
     private var keyMonitor: Any?
     private var timer: Timer?
@@ -36,7 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var draggedTopLeft: NSPoint?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        // The bundle is a menu bar app (LSUIElement); the Dock icon is added at run time so it can be switched off.
+        NSApp.setActivationPolicy(settings.showDockIcon ? .regular : .accessory)
+        buildMainMenu()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
@@ -44,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.imagePosition = .imageLeading
             button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
             button.target = self
-            button.action = #selector(togglePanel)
+            button.action = #selector(statusItemClicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
 
@@ -55,6 +58,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         settings.$showStatusBarIcon
             .sink { [weak self] visible in self?.statusItem.isVisible = visible }
+            .store(in: &cancellables)
+        settings.$showDockIcon
+            .dropFirst()
+            .sink { [weak self] visible in
+                guard let self else { return }
+                let wasVisible = self.panel.isVisible
+                // The settings window needs the app to stay a regular one until it closes.
+                NSApp.setActivationPolicy(visible || self.settingsIsOpen ? .regular : .accessory)
+                // Changing the policy can take focus away, which closes the panel: bring it back.
+                if wasVisible { DispatchQueue.main.async { self.showPanel() } }
+            }
             .store(in: &cancellables)
         HotKey.onPress = { [weak self] in self?.togglePanel() }
         settings.$shortcut
@@ -77,9 +91,94 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.updater.checkIfDue() }
         }
 
-        if CommandLine.arguments.contains("--show") || !settings.showStatusBarIcon {
+        // Opening the app shows the panel, except when macOS starts it at login.
+        if CommandLine.arguments.contains("--settings") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showSettings() }
+        } else if !Self.launchedAtLogin || CommandLine.arguments.contains("--show") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showPanel() }
         }
+    }
+
+    private static var launchedAtLogin: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == kAEOpenApplication else { return false }
+        return event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    /// Switching to PortBar with ⌘Tab shows the panel too (a Dock click arrives as a reopen instead).
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard settings.showDockIcon, panel != nil, !panel.isVisible, !settingsIsOpen,
+              NSApp.currentEvent?.type != .leftMouseUp else { return }
+        showPanel()
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let n = store.relevantPortCount
+        menu.addItem(withTitle: "\(n) Open Port\(n == 1 ? "" : "s")", action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: "Show Open Ports", action: #selector(showPanelFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: "").target = self
+        return menu
+    }
+
+    /// The menus only appear with the Dock icon on, but ⌘C / ⌘V / ⌘A in the search field need them either way.
+    private func buildMainMenu() {
+        let main = NSMenu()
+
+        let app = NSMenu()
+        app.addItem(withTitle: "About PortBar", action: #selector(showAbout), keyEquivalent: "").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle: "Hide PortBar", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Quit PortBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        let view = NSMenu(title: "View")
+        view.addItem(withTitle: "Show Open Ports", action: #selector(showPanelFromMenu), keyEquivalent: "0").target = self
+        view.addItem(withTitle: "Refresh", action: #selector(refreshFromMenu), keyEquivalent: "r").target = self
+
+        for menu in [app, edit, view] {
+            let item = NSMenuItem()
+            item.submenu = menu
+            main.addItem(item)
+        }
+        NSApp.mainMenu = main
+    }
+
+    @objc private func showPanelFromMenu() { showPanel() }
+    @objc private func refreshFromMenu() { store.refresh() }
+
+    private var settingsIsOpen: Bool { settingsWindow?.window?.isVisible == true }
+
+    /// The settings live in their own window. A menu-bar-only app has to become a regular app while it is open,
+    /// or the window can't come to the front.
+    @objc private func showSettings() {
+        hidePanel()
+        if settingsWindow == nil {
+            let controller = SettingsWindowController(store: store, settings: settings, updater: updater)
+            controller.onClose = { [weak self] in
+                guard let self else { return }
+                DispatchQueue.main.async { NSApp.setActivationPolicy(self.settings.showDockIcon ? .regular : .accessory) }
+            }
+            settingsWindow = controller
+        }
+        NSApp.setActivationPolicy(.regular)
+        settingsWindow?.show()
+    }
+
+    @objc private func showAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .credits: NSAttributedString(
+                string: "Every open port on your Mac, and who started it.\nportbar.developerpritam.in",
+                attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
+            ),
+        ])
     }
 
     /// Launching the app again (Spotlight, Finder, `open -a PortBar`) shows the panel — the way back when the icon is hidden.
@@ -108,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             settings: settings,
             updater: updater,
             close: { [weak self] in self?.hidePanel() },
+            openSettings: { [weak self] in self?.showSettings() },
             dismissFromOutside: { [weak self] in
                 guard let self, !self.detached else { return }
                 self.hidePanel()
@@ -127,6 +227,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let count = store.relevantPortCount
         statusItem.button?.title = count > 0 ? " \(count)" : ""
         statusItem.button?.toolTip = "\(count) open port\(count == 1 ? "" : "s")"
+    }
+
+    /// Left click opens the panel; right click gives the short menu every menu bar app has.
+    @objc private func statusItemClicked() {
+        guard NSApp.currentEvent?.type == .rightMouseUp else { return togglePanel() }
+        hidePanel()
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Show Open Ports", action: #selector(showPanelFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit PortBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        statusItem.menu = nil
     }
 
     @objc private func togglePanel() {
@@ -195,20 +309,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem.button?.highlight(false)
     }
 
-    /// Menu bar glyph: a terminal window with a ":" prompt and cursor (matches the app icon). Template, so macOS tints it.
+    /// Menu bar glyph: the port colon and a cursor block (matches the app icon). Template, so macOS tints it.
     private static func terminalGlyph() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
+        let image = NSImage(size: NSSize(width: 14, height: 18), flipped: false) { r in
             NSColor.black.set()
-            let b = r.insetBy(dx: r.width * 0.06, dy: r.height * 0.14)
-            let frame = NSBezierPath(roundedRect: b, xRadius: r.width * 0.16, yRadius: r.width * 0.16)
-            frame.lineWidth = r.width * 0.09
-            frame.stroke()
-            let d = r.width * 0.13
-            for y in [b.midY + d * 0.55, b.midY - d * 1.55] {
-                NSBezierPath(ovalIn: NSRect(x: b.minX + b.width * 0.24, y: y, width: d, height: d)).fill()
+            let h = r.height * 0.66, y0 = r.midY - h / 2
+            let d = h * 0.34, gap = h * 0.24, cursorW = h * 0.36
+            let x0 = r.midX - (d + gap + cursorW) / 2
+            for y in [y0 + h - d, y0] {
+                NSBezierPath(ovalIn: NSRect(x: x0, y: y, width: d, height: d)).fill()
             }
-            NSBezierPath(roundedRect: NSRect(x: b.minX + b.width * 0.5, y: b.midY - d * 1.5, width: b.width * 0.26, height: d * 0.95),
-                         xRadius: d * 0.3, yRadius: d * 0.3).fill()
+            NSBezierPath(roundedRect: NSRect(x: x0 + d + gap, y: y0, width: cursorW, height: h),
+                         xRadius: cursorW * 0.2, yRadius: cursorW * 0.2).fill()
             return true
         }
         image.isTemplate = true

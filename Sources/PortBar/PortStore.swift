@@ -1,6 +1,26 @@
 import AppKit
 import ServiceManagement
 
+/// Every port one launcher is responsible for.
+struct PortGroup: Identifiable {
+    let id: String
+    let launcher: Launcher
+    let processes: [PortProcess]
+
+    static func key(_ launcher: Launcher) -> String { "\(launcher.kind.rawValue)/\(launcher.label)" }
+
+    var title: String {
+        switch launcher.kind {
+        case .service: "Background Services"
+        case .other: "Unknown"
+        default: launcher.label
+        }
+    }
+
+    var portCount: Int { processes.reduce(0) { $0 + $1.ports.count } }
+    var stoppable: [PortProcess] { processes.filter { !$0.isSelf && !$0.isNoise } }
+}
+
 @MainActor
 final class PortStore: ObservableObject {
     struct Banner: Equatable {
@@ -12,7 +32,6 @@ final class PortStore: ObservableObject {
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var isScanning = false
     @Published var query = ""
-    @Published var kind: LauncherKind?
     @Published var showSystem = UserDefaults.standard.bool(forKey: "showSystem") {
         didSet { UserDefaults.standard.set(showSystem, forKey: "showSystem") }
     }
@@ -34,20 +53,23 @@ final class PortStore: ObservableObject {
     var relevant: [PortProcess] { showSystem ? processes : processes.filter { !$0.isNoise } }
 
     var visible: [PortProcess] {
-        let base = kind.map { k in processes.filter { $0.launcher.kind == k } } ?? relevant
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return base }
-        return base.filter { p in
+        guard !q.isEmpty else { return relevant }
+        return relevant.filter { p in
             p.ports.contains { String($0).hasPrefix(q) } || String(p.pid) == q
-                || [p.name, p.args, p.cwd, p.launcher.label].contains { $0.lowercased().contains(q) }
+                || [p.name, p.args, p.cwd, p.launcher.label, p.launcher.kind.title].contains { $0.lowercased().contains(q) }
         }
     }
 
-    var kindCounts: [(LauncherKind, Int)] {
-        LauncherKind.allCases.compactMap { k in
-            let n = processes.filter { $0.launcher.kind == k }.count
-            return n > 0 ? (k, n) : nil
-        }
+    /// The visible processes grouped by whatever started them: agents first, macOS last.
+    var groups: [PortGroup] {
+        let order = LauncherKind.allCases
+        return Dictionary(grouping: visible) { PortGroup.key($0.launcher) }
+            .map { PortGroup(id: $0.key, launcher: $0.value[0].launcher, processes: $0.value) }
+            .sorted {
+                let a = order.firstIndex(of: $0.launcher.kind)!, b = order.firstIndex(of: $1.launcher.kind)!
+                return a != b ? a < b : $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            }
     }
 
     var relevantPortCount: Int { relevant.reduce(0) { $0 + $1.ports.count } }
@@ -66,6 +88,12 @@ final class PortStore: ObservableObject {
                 self.onUpdate?()
             }
         }
+    }
+
+    /// Shows a fixed list instead of scanning (snapshots).
+    func load(_ list: [PortProcess]) {
+        processes = list
+        lastUpdated = Date()
     }
 
     func stop(_ processes: [PortProcess], force: Bool) {

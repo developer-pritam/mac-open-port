@@ -17,6 +17,20 @@ enum LauncherKind: String, CaseIterable, Identifiable {
         case .other: "Other"
         }
     }
+
+    /// Shown in place of an app icon when the launcher has none.
+    var symbol: String {
+        switch self {
+        case .agent: "cpu"
+        case .terminal: "terminal"
+        case .editor: "chevron.left.forwardslash.chevron.right"
+        case .container: "shippingbox"
+        case .service: "gearshape"
+        case .app: "app"
+        case .system: "apple.logo"
+        case .other: "questionmark"
+        }
+    }
 }
 
 struct Launcher: Hashable {
@@ -24,6 +38,8 @@ struct Launcher: Hashable {
     var label: String
     var source: String
     var chain: [String]
+    /// The launcher's .app bundle, when it has one — used to show its real icon.
+    var appPath: String? = nil
 }
 
 struct PortProcess: Identifiable, Hashable {
@@ -39,11 +55,25 @@ struct PortProcess: Identifiable, Hashable {
     var memMB: Int?
     var cwd: String
     var launcher: Launcher
+    /// The process is itself a coding agent (its own control socket, not a server it started).
+    var isAgentItself = false
 
     var id: Int32 { pid }
     var exposed: Bool { addresses.contains { $0 == "*" || $0 == "0.0.0.0" || $0 == "[::]" } }
     /// macOS daemons, GUI apps and editor helpers — listening on ports, but not something you started.
-    var isNoise: Bool { launcher.kind == .app || launcher.kind == .system || name.contains("Helper") }
+    var isNoise: Bool { launcher.kind == .app || launcher.kind == .system || isAgentItself || name.contains("Helper") }
+
+    /// The project folder's name when there is one, otherwise the process name.
+    var title: String {
+        guard cwd.hasPrefix(NSHomeDirectory() + "/"), ![.service, .app, .system].contains(launcher.kind) else { return name }
+        return (cwd as NSString).lastPathComponent
+    }
+
+    /// The command line with the executable's folder dropped: "node next dev", not "/opt/homebrew/bin/node next dev".
+    var shortCommand: String {
+        guard !exe.isEmpty, args.hasPrefix(exe) else { return args }
+        return name + args.dropFirst(exe.count)
+    }
     var isSelf: Bool { pid == getpid() }
 }
 
@@ -98,7 +128,8 @@ enum PortScanner {
                 uptime: info.uptime,
                 memMB: info.rssKB > 0 ? info.rssKB / 1024 : nil,
                 cwd: cwds[pid] ?? "",
-                launcher: launcher(for: pid, procs: procs, env: inheritedEnv(pid, procs: procs, envs: envs))
+                launcher: launcher(for: pid, procs: procs, env: inheritedEnv(pid, procs: procs, envs: envs)),
+                isAgentItself: ancestorRules.contains { $0.kind == .agent && info.exe.range(of: $0.pattern, options: .regularExpression) != nil }
             )
         }
         .sorted { ($0.ports.first ?? 0) < ($1.ports.first ?? 0) }
@@ -232,6 +263,7 @@ enum PortScanner {
         Rule(kind: .agent, label: "Gemini CLI", pattern: #"(^|/)gemini( |$)|@google/gemini-cli"#),
         Rule(kind: .agent, label: "Aider", pattern: #"(^|/)aider( |$)"#),
         Rule(kind: .agent, label: "Cursor Agent", pattern: #"(^|/)cursor-agent( |$)"#),
+        Rule(kind: .agent, label: "Antigravity", pattern: #"(^|/)agy( |$)|Antigravity\.app"#),
         Rule(kind: .editor, label: "Cursor", pattern: #"Cursor\.app"#),
         Rule(kind: .editor, label: "Windsurf", pattern: #"Windsurf\.app"#),
         Rule(kind: .editor, label: "VS Code", pattern: #"Visual Studio Code[^/]*\.app|Code - Insiders\.app"#),
@@ -279,6 +311,11 @@ enum PortScanner {
         return nil
     }
 
+    /// "/Applications/Foo.app" from any path inside that bundle (the outermost bundle, for nested helpers).
+    private static func bundlePath(_ exe: String) -> String? {
+        exe.range(of: #"^/.*?\.app(?=/)"#, options: .regularExpression).map { String(exe[$0]) }
+    }
+
     private static func launcher(for pid: Int32, procs: [Int32: ProcInfo], env: [String: String]?) -> Launcher {
         var chain: [String] = []
         let me = procs[pid]
@@ -289,7 +326,7 @@ enum PortScanner {
             chain.append("\((p.exe as NSString).lastPathComponent) (\(ppid))")
             let haystack = p.exe + " " + p.args
             if let rule = ancestorRules.first(where: { haystack.range(of: $0.pattern, options: .regularExpression) != nil }) {
-                return Launcher(kind: rule.kind, label: rule.label, source: "parent process", chain: chain)
+                return Launcher(kind: rule.kind, label: rule.label, source: "parent process", chain: chain, appPath: bundlePath(p.exe))
             }
             ppid = p.ppid
         }
@@ -303,7 +340,7 @@ enum PortScanner {
             }
             // A GUI app listening on its own (Spotify, Figma, …), started by launchd rather than from a shell.
             if let r = exe.range(of: #"[^/]+(?=\.app/Contents/MacOS/)"#, options: .regularExpression) {
-                return Launcher(kind: .app, label: String(exe[r]), source: "app bundle", chain: chain)
+                return Launcher(kind: .app, label: String(exe[r]), source: "app bundle", chain: chain, appPath: bundlePath(exe))
             }
             return Launcher(kind: .service, label: "Background service", source: "launchd", chain: chain)
         }
