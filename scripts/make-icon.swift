@@ -2,7 +2,7 @@
 // Run via scripts/make-icon.sh.
 import AppKit
 
-let chosen = "Terminal :port"
+let chosen = "Prompt"
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Resources/AppIcon.icns"
 let design = designs.first { $0.name == chosen }!
 

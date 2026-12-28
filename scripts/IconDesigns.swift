@@ -154,7 +154,103 @@ let socketGlyph: (NSRect, NSColor) -> Void = { r, color in
     }
 }
 
-let designs: [IconDesign] = [
+// MARK: - Flat designs
+
+/// Flat tile fill: one colour with a slight top-to-bottom shade, no glass.
+func flatFill(_ t: NSRect, _ top: UInt32, _ bottom: UInt32) {
+    NSGradient(colors: [rgb(top), rgb(bottom)])!.draw(in: t, angle: -90)
+}
+
+/// The port colon and a cursor block, centred in `r`. Shared by the app icon and the menu bar glyph.
+func drawColonCursor(in r: NSRect, colon: NSColor, cursor: NSColor) {
+    let h = r.height
+    let d = h * 0.34, gap = h * 0.24, cursorW = h * 0.36
+    let x0 = r.midX - (d + gap + cursorW) / 2
+    colon.setFill()
+    for y in [r.maxY - d, r.minY] {
+        NSBezierPath(ovalIn: NSRect(x: x0, y: y, width: d, height: d)).fill()
+    }
+    cursor.setFill()
+    NSBezierPath(roundedRect: NSRect(x: x0 + d + gap, y: r.minY, width: cursorW, height: h), xRadius: cursorW * 0.2, yRadius: cursorW * 0.2).fill()
+}
+
+let colonGlyph: (NSRect, NSColor) -> Void = { r, color in
+    drawColonCursor(in: NSRect(x: r.minX, y: r.midY - r.height * 0.33, width: r.width, height: r.height * 0.66), colon: color, cursor: color)
+}
+
+let flatDesigns: [IconDesign] = [
+    IconDesign(name: "Prompt", note: "Flat graphite tile. The port colon and a live green cursor.", icon: { canvas in
+        tile(canvas) {
+            let t = tileRect(canvas)
+            flatFill(t, 0x26282F, 0x131417)
+            drawColonCursor(in: NSRect(x: t.minX, y: t.midY - t.height * 0.22, width: t.width, height: t.height * 0.44),
+                            colon: .white, cursor: rgb(0x34D399))
+        }
+    }, glyph: colonGlyph),
+
+    IconDesign(name: "Prompt — Green", note: "Same mark on a solid green tile, to stand out in the Dock.", icon: { canvas in
+        tile(canvas) {
+            let t = tileRect(canvas)
+            flatFill(t, 0x34D399, 0x10B981)
+            drawColonCursor(in: NSRect(x: t.minX, y: t.midY - t.height * 0.22, width: t.width, height: t.height * 0.44),
+                            colon: rgb(0x0B1F17), cursor: .white)
+        }
+    }, glyph: colonGlyph),
+
+    IconDesign(name: "Socket", note: "Flat network socket with one link light on.", icon: { canvas in
+        tile(canvas) {
+            let t = tileRect(canvas)
+            flatFill(t, 0x26282F, 0x131417)
+            let b = NSRect(x: t.midX - t.width * 0.29, y: t.midY - t.height * 0.25, width: t.width * 0.58, height: t.height * 0.46)
+            NSColor.white.setFill()
+            socketPath(b).fill()
+            let inset = b.width * 0.13
+            let hole = b.insetBy(dx: inset, dy: inset)
+            rgb(0x17181C).setFill()
+            socketPath(hole).fill()
+            NSColor.white.setFill()
+            let n = 5, span = hole.width * 0.62, w = hole.width * 0.07, h = hole.height * 0.34
+            for i in 0..<n {
+                let x = hole.midX - span / 2 + CGFloat(i) * (span - w) / CGFloat(n - 1)
+                NSBezierPath(roundedRect: NSRect(x: x, y: hole.maxY - h, width: w, height: h), xRadius: w / 2, yRadius: w / 2).fill()
+            }
+            let r = t.width * 0.045
+            rgb(0x34D399).setFill()
+            NSBezierPath(ovalIn: NSRect(x: b.maxX - r * 2, y: b.maxY + t.height * 0.07, width: r * 2, height: r * 2)).fill()
+        }
+    }, glyph: socketGlyph),
+
+    IconDesign(name: "Port Bar", note: "A bar of ports, one of them open. The name as a picture.") { canvas in
+        tile(canvas) {
+            let t = tileRect(canvas)
+            flatFill(t, 0x26282F, 0x131417)
+            let bar = NSRect(x: t.midX - t.width * 0.36, y: t.midY - t.height * 0.13, width: t.width * 0.72, height: t.height * 0.26)
+            NSColor.white.setFill()
+            NSBezierPath(roundedRect: bar, xRadius: bar.height / 2, yRadius: bar.height / 2).fill()
+            let d = bar.height * 0.5
+            let step = (bar.width - bar.height) / 2
+            for (i, color) in [rgb(0x10B981), rgb(0x17181C), rgb(0x17181C)].enumerated() {
+                color.setFill()
+                NSBezierPath(ovalIn: NSRect(x: bar.minX + bar.height / 2 - d / 2 + CGFloat(i) * step, y: bar.midY - d / 2, width: d, height: d)).fill()
+            }
+        }
+    } glyph: { r, color in
+        let bar = NSRect(x: r.minX + r.width * 0.03, y: r.midY - r.height * 0.22, width: r.width * 0.94, height: r.height * 0.44)
+        let outline = NSBezierPath(roundedRect: bar.insetBy(dx: 0.6, dy: 0.6), xRadius: bar.height / 2, yRadius: bar.height / 2)
+        outline.lineWidth = r.width * 0.075
+        color.setStroke()
+        color.setFill()
+        outline.stroke()
+        let d = bar.height * 0.42
+        for i in 0..<3 {
+            let x = bar.minX + bar.width * (0.25 + 0.25 * CGFloat(i)) - d / 2
+            let dot = NSBezierPath(ovalIn: NSRect(x: x, y: bar.midY - d / 2, width: d, height: d))
+            if i == 0 { dot.fill() } else { dot.lineWidth = r.width * 0.05; dot.stroke() }
+        }
+    },
+]
+
+let designs: [IconDesign] = flatDesigns + [
     IconDesign(name: "Glass Socket", note: "Ethernet port on frosted glass, link LEDs on — violet") { canvas in
         tile(canvas) {
             let t = tileRect(canvas)
