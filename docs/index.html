@@ -3,803 +3,531 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PortBar — Every open port on your Mac, one click away</title>
-  <meta name="description" content="PortBar lives in your macOS menu bar and shows every open port: which process, which project, and who started it — you, your editor, or an AI coding agent. Stop anything in two clicks. Free, ~1 MB." />
+  <title>PortBar: every open port on your Mac, and who started it</title>
+  <meta name="description" content="PortBar sits in your macOS menu bar and lists every open port under the app that started it: a coding agent, your editor, your terminal or Docker. Stop any of them in two clicks. Free, about 1 MB." />
   <meta property="og:title" content="PortBar" />
-  <meta property="og:description" content="Every open port on your Mac — which process, which project, who started it. Stop anything in two clicks." />
+  <meta property="og:description" content="Every open port on your Mac, and who started it. Stop any of them in two clicks." />
   <meta property="og:image" content="https://portbar.developerpritam.in/assets/icon.png" />
   <meta property="og:url" content="https://portbar.developerpritam.in" />
-  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:card" content="summary" />
   <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
 
-  <!-- Download URL: /releases/latest/download/PortBar.zip — always points to the newest release -->
+  <!-- Download URL: /releases/latest/download/PortBar.zip always points to the newest release. -->
 
   <style>
-    /* ── Reset & base ──────────────────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:        #09090b;
-      --surface:   #18181b;
-      --surface2:  #27272a;
-      --border:    rgba(255,255,255,0.08);
-      --text:      #fafafa;
-      --muted:     #a1a1aa;
-      --sky:       #38bdf8;
-      --violet:    #a78bfa;
-      --pink:      #f472b6;
-      --green:     #4ade80;
-      --orange:    #fb923c;
-      --red:       #f87171;
-      --grad:      linear-gradient(135deg, #0ea5e9 0%, #8b5cf6 100%);
-      --radius:    14px;
-      --nav-h:     64px;
-      --mono:      ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+      --bg:      #0e0f11;
+      --raised:  #15171a;
+      --line:    rgba(255, 255, 255, 0.09);
+      --text:    #f1f1f2;
+      --muted:   #9b9da4;
+      --faint:   #6c6e75;
+      --green:   #34d399;
+      --orange:  #f59e42;
+      --red:     #ef5350;
+      --mono:    ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+      --nav-h:   56px;
+      --page:    1040px;
     }
 
-    html { scroll-behavior: smooth; overflow-x: clip; }
-
+    html { scroll-behavior: smooth; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
-
     a { color: inherit; text-decoration: none; }
     img { display: block; max-width: 100%; }
+    code { font-family: var(--mono); font-size: 0.92em; }
 
-    /* ── Utility ────────────────────────────────────────────────────────── */
-    .grad-text {
-      background: var(--grad);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
+    .wrap { max-width: var(--page); margin: 0 auto; padding: 0 24px; }
+    .rule { border: 0; border-top: 1px solid var(--line); max-width: var(--page); margin: 0 auto; }
 
-    .section { padding: 96px 24px; max-width: 1100px; margin: 0 auto; }
-    .section-label {
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
-      color: var(--sky);
-      margin-bottom: 14px;
-    }
-    .section-title {
-      font-size: clamp(28px, 4vw, 44px);
-      font-weight: 700;
-      line-height: 1.15;
-      letter-spacing: -0.02em;
-    }
-    .section-sub {
-      margin-top: 14px;
-      font-size: 17px;
-      color: var(--muted);
-      max-width: 580px;
-    }
-    .full-divider { height: 1px; background: var(--border); max-width: 1100px; margin: 0 auto; }
-
-    /* ── Nav ────────────────────────────────────────────────────────────── */
+    /* ── Nav ──────────────────────────────────────────────────────────── */
     nav {
-      position: fixed;
-      top: 0; left: 0; right: 0;
+      position: sticky; top: 0; z-index: 10;
       height: var(--nav-h);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 28px;
-      background: rgba(9,9,11,0.75);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border-bottom: 1px solid var(--border);
-      z-index: 100;
+      background: rgba(14, 15, 17, 0.86);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
     }
-    .nav-logo { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
-    .nav-logo img { width: 30px; height: 30px; }
-    .nav-links { display: flex; align-items: center; gap: 10px; }
+    nav .wrap { height: 100%; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; }
+    .brand img { width: 26px; height: 26px; }
+    .nav-links { display: flex; align-items: center; gap: 6px; }
 
     .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 9px 18px;
-      border-radius: 10px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.18s ease;
-      border: none;
-      white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 7px;
+      height: 34px; padding: 0 14px; border-radius: 8px;
+      font-size: 14px; font-weight: 600; white-space: nowrap;
+      border: 1px solid transparent; cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
-    .btn-ghost { background: transparent; color: var(--muted); }
-    .btn-ghost:hover { color: var(--text); background: var(--surface); }
-    .btn-primary { background: var(--grad); color: #fff; }
-    .btn-primary:hover { opacity: 0.88; transform: translateY(-1px); }
-    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
-    .btn-outline:hover { background: var(--surface); border-color: rgba(255,255,255,0.18); }
+    .btn-primary { background: var(--green); color: #06281c; }
+    .btn-primary:hover { background: #4be0aa; }
+    .btn-plain { color: var(--muted); }
+    .btn-plain:hover { color: var(--text); }
+    .btn-line { border-color: var(--line); color: var(--text); }
+    .btn-line:hover { border-color: rgba(255, 255, 255, 0.22); }
+    .btn-lg { height: 44px; padding: 0 20px; font-size: 15px; border-radius: 10px; }
 
-    /* ── Hero ───────────────────────────────────────────────────────────── */
-    .hero {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      padding: calc(var(--nav-h) + 60px) 24px 80px;
-      max-width: 1100px;
-      margin: 0 auto;
-      gap: 56px;
-    }
-    .hero-content { flex: 1; min-width: 0; }
-    .hero-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      background: rgba(56,189,248,0.12);
-      border: 1px solid rgba(56,189,248,0.25);
-      border-radius: 100px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--sky);
-      margin-bottom: 24px;
-    }
-    .hero-badge span { width: 6px; height: 6px; background: var(--green); border-radius: 50%; box-shadow: 0 0 8px var(--green); }
-    .hero-title { font-size: clamp(38px, 6vw, 66px); font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; }
-    .hero-sub { margin-top: 20px; font-size: 18px; color: var(--muted); max-width: 480px; line-height: 1.65; }
-    .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
-    .hero-cta .btn { font-size: 15px; padding: 12px 22px; }
-    .hero-meta { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; color: var(--muted); }
-    .hero-meta span::before { content: "✓"; color: var(--green); margin-right: 6px; font-weight: 700; }
+    /* ── Hero ─────────────────────────────────────────────────────────── */
+    .hero { display: flex; align-items: flex-start; gap: 56px; padding-top: 72px; padding-bottom: 80px; }
+    .hero-text { flex: 1; min-width: 0; padding-top: 36px; }
+    .kicker { font-size: 13px; color: var(--muted); }
+    .kicker b { color: var(--green); font-weight: 600; }
+    h1 { margin-top: 14px; font-size: clamp(34px, 5vw, 54px); line-height: 1.08; letter-spacing: -0.025em; font-weight: 700; }
+    .lede { margin-top: 18px; font-size: 18px; color: var(--muted); max-width: 30em; }
+    .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+    .facts { margin-top: 26px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; }
 
-    /* ── Mockup: menu bar + glass panel ─────────────────────────────────── */
-    .mockup-wrap { flex: 0 0 440px; position: relative; }
-    .mockup-glow {
-      position: absolute; inset: 10% -10% -5%;
-      background: radial-gradient(closest-side, rgba(139,92,246,0.35), transparent),
-                  radial-gradient(closest-side at 30% 70%, rgba(14,165,233,0.3), transparent);
-      filter: blur(40px);
-      z-index: 0;
+    .term {
+      margin-top: 22px; display: flex; align-items: center; gap: 10px;
+      max-width: 100%; width: fit-content;
+      padding: 9px 9px 9px 14px; border-radius: 10px;
+      background: var(--raised); border: 1px solid var(--line);
+      font: 13px var(--mono); color: var(--text);
     }
-    .desktop {
-      position: relative;
-      z-index: 1;
-      border-radius: 18px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background:
-        radial-gradient(circle at 15% 85%, #f472b6 0, transparent 38%),
-        radial-gradient(circle at 85% 70%, #0ea5e9 0, transparent 42%),
-        radial-gradient(circle at 60% 20%, #8b5cf6 0, transparent 45%),
-        linear-gradient(160deg, #1e1b4b, #0f172a);
-      padding-bottom: 26px;
-      box-shadow: 0 30px 80px rgba(0,0,0,0.5);
+    .term span { overflow-x: auto; white-space: nowrap; min-width: 0; }
+    .term .prompt { color: var(--faint); flex: 0 0 auto; }
+    .copy {
+      flex: 0 0 auto; height: 26px; padding: 0 9px; border-radius: 6px;
+      background: transparent; border: 1px solid var(--line); color: var(--muted);
+      font: 600 12px -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer;
+    }
+    .copy:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.22); }
+    .term-note { margin-top: 16px; font-size: 14px; color: var(--muted); }
+    .term-note a { color: var(--text); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+
+    /* ── The panel, drawn to match the app ────────────────────────────── */
+    .shot { flex: 0 0 428px; max-width: 100%; }
+    .desk {
+      border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+      background: linear-gradient(160deg, #262a31, #191b20 60%, #20242b);
+      padding-bottom: 14px;
     }
     .menubar {
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 16px;
-      padding: 0 14px;
-      background: rgba(0,0,0,0.35);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      font-size: 12.5px;
-      font-weight: 500;
+      height: 26px; display: flex; align-items: center; justify-content: flex-end; gap: 15px;
+      padding: 0 12px; background: rgba(0, 0, 0, 0.32);
+      font-size: 12.5px; font-weight: 500; color: #fff;
     }
     .menubar svg { display: block; }
-    .mb-item { display: flex; align-items: center; gap: 4px; color: #fff; }
-    .mb-portbar { padding: 2px 7px; border-radius: 5px; background: rgba(255,255,255,0.2); font-variant-numeric: tabular-nums; }
+    .mb-app { display: flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 5px; background: rgba(255, 255, 255, 0.18); font-variant-numeric: tabular-nums; }
 
-    .glass {
-      margin: 6px 14px 0 auto;
-      width: calc(100% - 28px);
-      max-width: 400px;
-      border-radius: 22px;
-      background: rgba(30,30,40,0.42);
-      backdrop-filter: blur(28px) saturate(160%);
-      -webkit-backdrop-filter: blur(28px) saturate(160%);
-      border: 1px solid rgba(255,255,255,0.16);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 20px 50px rgba(0,0,0,0.45);
-      padding: 14px 12px 10px;
-      font-size: 12px;
+    .panel {
+      margin: 6px 14px 0; border-radius: 16px;
+      background: #232427; border: 0.5px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+      font-size: 13px; color: #ececed; overflow: hidden;
     }
-    .g-head { display: flex; align-items: center; gap: 10px; padding: 0 4px 10px; }
-    .g-head img { width: 36px; height: 36px; margin: -3px; }
-    .g-title { font-weight: 600; font-size: 14px; line-height: 1.2; }
-    .g-sub { color: rgba(255,255,255,0.6); font-size: 11px; }
-    .g-btns { margin-left: auto; display: flex; gap: 6px; }
-    .g-btns i { width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,0.08); display: grid; place-items: center; font-style: normal; color: rgba(255,255,255,0.7); font-size: 12px; }
-    .g-search { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: rgba(255,255,255,0.45); }
-    .g-chips { display: flex; gap: 5px; margin: 9px 0 8px; flex-wrap: wrap; }
-    .g-chip { padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); font-size: 11px; font-weight: 500; }
-    .g-chip b { opacity: 0.6; font-weight: 600; margin-left: 3px; }
-    .g-chip.on { background: linear-gradient(#3b82f6, #2563eb); border-color: transparent; box-shadow: 0 2px 8px rgba(59,130,246,0.45); }
-    .g-row {
-      display: flex; align-items: center; gap: 10px;
-      padding: 9px; border-radius: 13px; margin-bottom: 6px;
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.1);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+    .p-head { display: flex; align-items: center; gap: 6px; padding: 11px 10px 8px 16px; }
+    .p-head b { font-weight: 600; }
+    .p-head .n { color: #9c9da1; font-variant-numeric: tabular-nums; }
+    .p-tools { margin-left: auto; display: flex; gap: 2px; color: #9c9da1; }
+    .p-tools i { width: 24px; height: 24px; display: grid; place-items: center; }
+    .p-search {
+      margin: 0 12px 4px; height: 28px; padding: 0 8px; border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06); color: #8d8e93;
+      display: flex; align-items: center; gap: 6px;
     }
-    .g-port {
-      flex: 0 0 52px; height: 40px; border-radius: 10px; display: grid; place-items: center;
-      font: 700 15px/1 -apple-system, "SF Pro Rounded", sans-serif; font-variant-numeric: tabular-nums;
-    }
-    .g-port.small { font-size: 12.5px; }
-    .g-info { min-width: 0; flex: 1; }
-    .g-name { font-weight: 600; font-size: 12.5px; display: flex; gap: 6px; align-items: center; }
-    .g-net { font-size: 9px; font-weight: 600; color: var(--orange); background: rgba(251,146,60,0.15); padding: 0 5px; border-radius: 99px; }
-    .g-path { font: 10.5px var(--mono); color: rgba(255,255,255,0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .g-meta { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; margin-top: 2px; font-size: 10px; color: rgba(255,255,255,0.55); }
-    .g-badge { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 99px; white-space: nowrap; }
-    .k-agent { color: #c4b5fd; background: rgba(167,139,250,0.18); }
-    .k-term { color: #86efac; background: rgba(74,222,128,0.16); }
-    .k-editor { color: #93c5fd; background: rgba(96,165,250,0.18); }
-    .k-svc { color: #fdba74; background: rgba(251,146,60,0.16); }
-    .p-agent { color: #c4b5fd; background: rgba(167,139,250,0.14); border: 1px solid rgba(167,139,250,0.28); }
-    .p-term { color: #86efac; background: rgba(74,222,128,0.12); border: 1px solid rgba(74,222,128,0.26); }
-    .p-svc { color: #fdba74; background: rgba(251,146,60,0.12); border: 1px solid rgba(251,146,60,0.26); }
-    .g-stop { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,0.07); display: grid; place-items: center; }
-    .g-stop::after { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--red); }
-    .g-confirm { flex: 0 0 auto; padding: 4px 10px; border-radius: 99px; background: linear-gradient(#ef4444, #dc2626); font-weight: 600; font-size: 11px; box-shadow: 0 2px 8px rgba(239,68,68,0.45); animation: pulse 2s ease-in-out infinite; }
-    @keyframes pulse { 50% { box-shadow: 0 2px 14px rgba(239,68,68,0.75); } }
-    .g-foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 6px 0; border-top: 1px solid rgba(255,255,255,0.08); margin-top: 4px; color: rgba(255,255,255,0.4); font-size: 10.5px; }
-    .g-foot b { color: var(--red); background: rgba(248,113,113,0.12); padding: 3px 9px; border-radius: 99px; font-weight: 600; }
+    .p-list { padding: 0 6px 6px; }
+    .g-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 3px; font-size: 11px; color: #9c9da1; }
+    .g-head img { width: 16px; height: 16px; }
+    .g-head b { font-weight: 600; }
+    .g-head .n { color: #6f7075; }
+    .g-head .all { margin-left: auto; font-weight: 500; }
+    .row { border-radius: 8px; }
+    .row.on { background: rgba(255, 255, 255, 0.06); }
+    .r-main { display: flex; align-items: center; height: 42px; padding: 0 10px; }
+    .r-port { flex: 0 0 52px; font: 600 13px var(--mono); }
+    .r-info { flex: 1; min-width: 0; }
+    .r-title { display: flex; align-items: center; gap: 5px; line-height: 1.25; }
+    .r-title .more { font-size: 11px; color: #9c9da1; }
+    .r-cmd { font-size: 11px; color: #9c9da1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+    .r-time { flex: 0 0 auto; margin-left: 8px; font-size: 11px; color: #9c9da1; font-variant-numeric: tabular-nums; }
+    .r-time.old { color: var(--orange); }
+    .r-stop { flex: 0 0 24px; height: 24px; margin-left: 5px; display: grid; place-items: center; }
+    .r-stop::after { content: ""; width: 8px; height: 8px; border-radius: 1.5px; background: #8d8e93; }
+    .r-confirm { flex: 0 0 auto; margin-left: 8px; height: 22px; padding: 0 10px; border-radius: 6px; background: var(--red); color: #fff; font-size: 12px; font-weight: 500; display: grid; place-items: center; }
+    .r-detail { padding: 0 10px 10px 62px; display: grid; gap: 4px; font-size: 11px; }
+    .r-detail div { display: flex; gap: 8px; }
+    .r-detail dt { flex: 0 0 62px; color: #9c9da1; }
+    .r-detail dd { font-family: var(--mono); min-width: 0; overflow-wrap: anywhere; }
+    .p-foot { display: flex; justify-content: space-between; align-items: center; height: 30px; padding: 0 16px; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 11px; color: #9c9da1; }
+    .p-foot b { font-weight: 500; }
 
-    /* ── Problem strip ──────────────────────────────────────────────────── */
-    .problem {
-      max-width: 820px; margin: 0 auto; padding: 72px 24px; text-align: center;
-    }
-    .terminal-line {
-      display: inline-block;
-      font: 14px/1.7 var(--mono);
-      text-align: left;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 20px;
-      color: var(--muted);
-      max-width: 100%;
-      overflow-x: auto;
-    }
-    .terminal-line .err { color: var(--red); }
-    .terminal-line .cmd { color: var(--text); }
-    .problem p { margin-top: 22px; font-size: 19px; color: var(--muted); }
-    .problem p strong { color: var(--text); }
+    /* ── Sections ─────────────────────────────────────────────────────── */
+    section { padding: 76px 0; }
+    h2 { font-size: clamp(24px, 3.2vw, 32px); line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
+    .sub { margin-top: 10px; font-size: 17px; color: var(--muted); max-width: 36em; }
 
-    /* ── Features (Bento) ───────────────────────────────────────────────── */
-    .bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 52px; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 26px;
-      position: relative;
-      overflow: hidden;
-      transition: border-color 0.2s ease, transform 0.2s ease;
+    .problem { display: flex; gap: 44px; align-items: center; }
+    .problem > div { flex: 1; min-width: 0; }
+    .log {
+      font: 13px/1.7 var(--mono); color: var(--muted);
+      background: var(--raised); border: 1px solid var(--line); border-radius: 10px;
+      padding: 16px 18px; overflow-x: auto; white-space: nowrap;
     }
-    .card:hover { border-color: rgba(255,255,255,0.16); transform: translateY(-2px); }
-    .card.wide { grid-column: span 2; }
-    .card-icon {
-      width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
-      font-size: 19px; margin-bottom: 16px;
-      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
-    }
-    .card h3 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 8px; }
-    .card p { font-size: 14.5px; color: var(--muted); line-height: 1.6; }
-    .card .glow { position: absolute; width: 260px; height: 260px; border-radius: 50%; filter: blur(70px); opacity: 0.18; right: -80px; top: -80px; pointer-events: none; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-    .badge { font-size: 12.5px; font-weight: 600; padding: 4px 11px; border-radius: 99px; }
-    .flow { display: flex; align-items: center; gap: 8px; margin-top: 18px; font-size: 12px; font-weight: 600; flex-wrap: wrap; }
-    .flow span { padding: 4px 10px; border-radius: 99px; }
-    .flow .arrow { color: var(--muted); padding: 0; }
-    .mini-path { margin-top: 16px; font: 12.5px var(--mono); color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stat-row { display: flex; gap: 28px; margin-top: 20px; flex-wrap: wrap; }
-    .stat b { display: block; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
-    .stat span { font-size: 12.5px; color: var(--muted); }
+    .log .cmd { color: var(--text); }
+    .log .err { color: var(--red); }
 
-    /* ── How it works ───────────────────────────────────────────────────── */
-    .steps-wrap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 48px; }
-    .step { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 26px; }
-    .step-num {
-      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
-      background: var(--grad); font-weight: 800; font-size: 15px; margin-bottom: 16px;
-    }
-    .step h3 { font-size: 17px; margin-bottom: 6px; }
-    .step p { font-size: 14.5px; color: var(--muted); }
+    .features { margin-top: 36px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 36px; }
+    .feature { padding: 22px 0; border-top: 1px solid var(--line); }
+    .feature h3 { font-size: 15.5px; font-weight: 600; }
+    .feature p { margin-top: 6px; font-size: 14.5px; color: var(--muted); }
+    .feature .o { color: var(--orange); }
+    kbd { font: 12.5px var(--mono); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--text); }
 
-    /* ── Privacy ────────────────────────────────────────────────────────── */
-    .privacy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 44px; }
-    .privacy-card { display: flex; gap: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 24px; }
-    .privacy-card .pi { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: rgba(74,222,128,0.1); border: 1px solid rgba(74,222,128,0.22); }
-    .privacy-card h3 { font-size: 16px; margin-bottom: 4px; }
-    .privacy-card p { font-size: 14px; color: var(--muted); }
+    .known { margin-top: 28px; font-size: 14px; color: var(--muted); }
+    .known b { color: var(--text); font-weight: 600; }
 
-    /* ── Download ───────────────────────────────────────────────────────── */
-    .dl-section { text-align: center; max-width: 640px; margin: 0 auto; }
-    .dl-icon { width: 112px; height: 112px; margin: 0 auto 18px; filter: drop-shadow(0 18px 36px rgba(139,92,246,0.35)); }
-    .dl-title { font-size: clamp(28px, 4vw, 40px); font-weight: 800; letter-spacing: -0.02em; }
-    .dl-sub { color: var(--muted); margin-top: 8px; font-size: 16px; }
-    .dl-btn-wrap { margin-top: 28px; }
-    .dl-btn-wrap .btn { font-size: 16px; padding: 14px 28px; border-radius: 12px; }
-    .dl-req { margin-top: 14px; font-size: 13px; color: var(--muted); }
+    .two { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
 
-    /* ── Gatekeeper callout ─────────────────────────────────────────────── */
+    /* ── Download ─────────────────────────────────────────────────────── */
+    .dl { display: flex; gap: 56px; align-items: flex-start; }
+    .dl-main { flex: 0 0 300px; max-width: 100%; }
+    .dl-main img { width: 84px; height: 84px; margin: -8px 0 12px -8px; }
+    .dl-main .btn { margin-top: 22px; }
+    .req { margin-top: 12px; font-size: 13px; color: var(--muted); }
+    .steps { flex: 1; min-width: 0; counter-reset: step; display: grid; grid-template-columns: minmax(0, 1fr); }
+    .step > div { flex: 1; min-width: 0; }
+    .step { display: flex; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--muted); }
+    .step::before { counter-increment: step; content: counter(step); flex: 0 0 22px; font: 600 13px var(--mono); color: var(--faint); padding-top: 1px; }
+    .step strong { color: var(--text); font-weight: 600; }
+    .step a { color: var(--text); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+
     .gatekeeper-callout {
-      display: none;
-      text-align: left;
-      margin-top: 32px;
-      background: rgba(251,146,60,0.07);
-      border: 1px solid rgba(251,146,60,0.3);
-      border-radius: 16px;
-      padding: 22px 24px;
-      scroll-margin-top: calc(var(--nav-h) + 20px);
+      display: none; margin-top: 28px; padding: 20px 22px;
+      border: 1px solid rgba(245, 158, 66, 0.35); border-radius: 12px;
+      scroll-margin-top: calc(var(--nav-h) + 16px);
     }
-    .gatekeeper-callout.visible { display: block; animation: fadeIn 0.35s ease; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-    .gk-header { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
-    .gk-intro { margin-top: 10px; font-size: 14px; color: var(--muted); }
-    .gk-steps { margin-top: 16px; display: grid; gap: 12px; }
-    .gk-step { display: flex; gap: 12px; align-items: flex-start; }
-    .gk-n { flex: 0 0 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(251,146,60,0.18); color: var(--orange); }
-    .gk-text { font-size: 14px; color: var(--muted); }
-    .gk-text strong { color: var(--text); }
-    .gk-quote { display: inline-block; margin-top: 6px; font-style: italic; color: var(--text); background: rgba(255,255,255,0.04); padding: 4px 8px; border-radius: 6px; }
+    .gatekeeper-callout.visible { display: block; }
+    .gatekeeper-callout h3 { font-size: 15px; font-weight: 600; color: var(--orange); }
+    .gatekeeper-callout p { margin-top: 8px; font-size: 14px; color: var(--muted); }
+    .gatekeeper-callout ol { margin: 12px 0 0 20px; font-size: 14px; color: var(--muted); display: grid; gap: 7px; }
+    .gatekeeper-callout strong { color: var(--text); font-weight: 600; }
 
-    .install-steps { margin-top: 36px; text-align: left; display: grid; gap: 12px; }
-    .install-step { display: flex; gap: 14px; align-items: flex-start; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
-    .install-n { flex: 0 0 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: 13px; background: var(--grad); }
-    .install-text { font-size: 14.5px; color: var(--muted); }
-    .install-text strong { color: var(--text); }
-    .gk-learn-more { display: inline-block; margin-top: 4px; color: var(--sky); font-size: 13px; }
+    /* ── Footer ───────────────────────────────────────────────────────── */
+    footer { border-top: 1px solid var(--line); }
+    footer .wrap { padding-top: 26px; padding-bottom: 40px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; font-size: 14px; color: var(--muted); }
+    footer a:hover { color: var(--text); }
+    .foot-links { display: flex; flex-wrap: wrap; gap: 20px; }
 
-    /* ── Footer ─────────────────────────────────────────────────────────── */
-    footer {
-      max-width: 1100px; margin: 0 auto; padding: 32px 24px 48px;
-      border-top: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
-      font-size: 14px; color: var(--muted);
+    /* ── Small screens ────────────────────────────────────────────────── */
+    @media (max-width: 940px) {
+      .hero { flex-direction: column; gap: 40px; padding-top: 40px; padding-bottom: 60px; }
+      .hero-text { padding-top: 0; }
+      .shot { flex: none; width: 100%; max-width: 428px; }
+      .problem, .dl { flex-direction: column; gap: 28px; align-items: stretch; }
+      .dl-main { flex: none; }
+      .features { grid-template-columns: 1fr 1fr; }
     }
-    .footer-left { display: flex; align-items: center; gap: 10px; }
-    .footer-left img { width: 28px; height: 28px; }
-    .footer-left strong { color: var(--text); }
-    .footer-links { display: flex; gap: 8px; flex-wrap: wrap; }
-    .footer-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 9px; border: 1px solid var(--border); font-size: 13px; transition: background 0.15s ease; }
-    .footer-link:hover { background: var(--surface); }
-    .footer-link.orange { color: var(--orange); }
-    .footer-link.blue { color: var(--sky); }
-
-    /* ── Responsive ─────────────────────────────────────────────────────── */
-    @media (max-width: 960px) {
-      .hero { flex-direction: column; min-height: auto; text-align: left; }
-      .mockup-wrap { flex: none; width: 100%; max-width: 460px; }
-      .bento { grid-template-columns: 1fr 1fr; }
-      .card.wide { grid-column: span 2; }
-    }
-    @media (max-width: 640px) {
-      nav { padding: 0 16px; }
-      .nav-links .btn-ghost { display: none; }
-      .hero { padding: calc(var(--nav-h) + 36px) 16px 56px; }
-      .section { padding: 72px 16px; }
-      .bento, .steps-wrap, .privacy-grid { grid-template-columns: 1fr; }
-      .card.wide { grid-column: auto; }
-      .menubar .mb-hide { display: none; }
-      .mockup-glow { inset: 10% 0 -5%; }
-      footer { padding: 28px 16px 40px; }
+    @media (max-width: 600px) {
+      .wrap { padding-left: 18px; padding-right: 18px; }
+      section { padding: 56px 0; }
+      .nav-links .btn-plain { display: none; }
+      .features, .two { grid-template-columns: 1fr; }
+      .panel { margin: 6px 8px 0; }
+      .menubar .hide-s { display: none; }
+      .r-detail { padding-left: 10px; }
     }
   </style>
 </head>
 <body>
 
 <nav>
-  <a href="#" class="nav-logo">
-    <img src="assets/icon.png" alt="PortBar icon" />
-    PortBar
-  </a>
-  <div class="nav-links">
-    <a href="https://github.com/developer-pritam/mac-open-port" class="btn btn-ghost" target="_blank" rel="noopener">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-      GitHub
-    </a>
-    <a href="#download" class="btn btn-primary">Download free</a>
+  <div class="wrap">
+    <a href="#" class="brand"><img src="assets/icon.png" alt="" />PortBar</a>
+    <div class="nav-links">
+      <a href="#features" class="btn btn-plain">Features</a>
+      <a href="https://github.com/developer-pritam/mac-open-port" class="btn btn-plain" target="_blank" rel="noopener">GitHub</a>
+      <a href="#download" class="btn btn-primary">Download</a>
+    </div>
   </div>
 </nav>
 
 <!-- ── Hero ─────────────────────────────────────────────────────────────── -->
-<div class="hero">
-  <div class="hero-content">
-    <div class="hero-badge">
-      <span></span>
-      macOS 14+ &nbsp;·&nbsp; Free &nbsp;·&nbsp; v1.0
-    </div>
-    <h1 class="hero-title">
-      Every open port.<br />
-      <span class="grad-text">One click away.</span>
-    </h1>
-    <p class="hero-sub">
-      PortBar lives in your menu bar and shows everything listening on your Mac —
-      which process, which project, and who started it: you, your editor, or an AI agent
-      running in the background. Stop anything in two clicks.
+<div class="wrap hero">
+  <div class="hero-text">
+    <p class="kicker"><b>Free</b> · macOS 14 or later · version 1.1</p>
+    <h1>Every open port on your Mac, and who started it.</h1>
+    <p class="lede">
+      PortBar sits in your menu bar and lists everything listening on your Mac under the app that
+      launched it: a coding agent, your editor, your terminal or Docker. Stop any of them in two clicks.
     </p>
-    <div class="hero-cta">
-      <a href="#download" class="btn btn-primary">
-        <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor"><path d="M10 14l-5-5h3V3h4v6h3l-5 5zm-7 2h14v2H3v-2z"/></svg>
-        Download for Mac
-      </a>
-      <a href="https://github.com/developer-pritam/mac-open-port" class="btn btn-outline" target="_blank" rel="noopener">
-        View source
-      </a>
+    <div class="cta">
+      <a href="#download" class="btn btn-primary btn-lg">Download for Mac</a>
+      <a href="https://github.com/developer-pritam/mac-open-port" class="btn btn-line btn-lg" target="_blank" rel="noopener">View source</a>
     </div>
-    <div class="hero-meta">
-      <span>~1 MB, native Swift</span>
-      <span>No permissions</span>
-      <span>No account, no tracking</span>
-    </div>
+    <p class="term-note">Or <a href="#download">install it with one line in Terminal</a>.</p>
+    <div class="facts"><span>About 1 MB</span><span>No permissions to grant</span><span>No account, no tracking</span></div>
   </div>
 
-  <div class="mockup-wrap" aria-hidden="true">
-    <div class="mockup-glow"></div>
-    <div class="desktop">
+  <!-- A drawing of the real panel, with sample projects. -->
+  <div class="shot" aria-hidden="true">
+    <div class="desk">
       <div class="menubar">
-        <div class="mb-item mb-portbar">
-          <svg width="17" height="17" viewBox="0 0 18 18" fill="none">
-            <rect x="1.9" y="3.3" width="14.2" height="11.4" rx="2.6" stroke="#fff" stroke-width="1.6"/>
-            <circle cx="6.05" cy="7.1" r="1.17" fill="#fff"/>
-            <circle cx="6.05" cy="10.9" r="1.17" fill="#fff"/>
-            <rect x="9" y="10.3" width="4.1" height="2.2" rx="0.7" fill="#fff"/>
-          </svg>
-          4
+        <div class="mb-app">
+          <svg width="11" height="14" viewBox="0 0 14 18" fill="#fff"><circle cx="3.44" cy="5.08" r="2.02"/><circle cx="3.44" cy="12.92" r="2.02"/><rect x="8.3" y="3.06" width="4.28" height="11.88" rx="0.86"/></svg>
+          7
         </div>
-        <div class="mb-item mb-hide">
+        <div class="hide-s">
           <svg width="16" height="12" viewBox="0 0 16 12" fill="#fff"><path d="M8 2.2c2.3 0 4.4.9 6 2.4l1.2-1.3A10.5 10.5 0 0 0 8 .4 10.5 10.5 0 0 0 .8 3.3L2 4.6a8.6 8.6 0 0 1 6-2.4zm0 3.4c1.4 0 2.7.5 3.6 1.4l1.3-1.3A7 7 0 0 0 8 3.8 7 7 0 0 0 3.1 5.7L4.4 7c1-.9 2.2-1.4 3.6-1.4zm0 3.3c-.5 0-1 .2-1.3.5L8 11l1.3-1.6c-.3-.3-.8-.5-1.3-.5z"/></svg>
         </div>
-        <div class="mb-item mb-hide">
+        <div class="hide-s">
           <svg width="24" height="12" viewBox="0 0 24 12" fill="none"><rect x="0.5" y="0.5" width="20" height="11" rx="3" stroke="#fff" stroke-opacity=".6"/><rect x="2" y="2" width="13" height="8" rx="1.6" fill="#fff"/><path d="M22 4v4c.7-.3 1.2-1.1 1.2-2s-.5-1.7-1.2-2z" fill="#fff" fill-opacity=".6"/></svg>
         </div>
-        <div class="mb-item">Thu 2 Oct&nbsp; 10:42</div>
+        <div>Mon 28 Dec&nbsp; 10:42</div>
       </div>
 
-      <div class="glass">
-        <div class="g-head">
-          <img src="assets/icon.png" alt="" />
-          <div>
-            <div class="g-title">Open Ports</div>
-            <div class="g-sub">5 ports · 4 processes</div>
+      <div class="panel">
+        <div class="p-head">
+          <b>Open Ports</b><span class="n">7</span>
+          <div class="p-tools">
+            <i><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.9-4.2"/><path d="M12 1v3.2H8.8"/></svg></i>
+            <i><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.7M8 12.7v1.7M1.6 8h1.7M12.7 8h1.7M3.5 3.5l1.2 1.2M11.3 11.3l1.2 1.2M12.5 3.5l-1.2 1.2M4.7 11.3l-1.2 1.2" stroke-linecap="round"/></svg></i>
           </div>
-          <div class="g-btns"><i>↻</i><i>⋯</i></div>
         </div>
-        <div class="g-search">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="5"/><path d="m11 11 4 4"/></svg>
-          Search port, process or folder
-        </div>
-        <div class="g-chips">
-          <span class="g-chip on">All<b>4</b></span>
-          <span class="g-chip">Agents<b>2</b></span>
-          <span class="g-chip">Terminal<b>1</b></span>
-          <span class="g-chip">Services<b>1</b></span>
+        <div class="p-search">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="7" r="5"/><path d="m11 11 4 4" stroke-linecap="round"/></svg>
+          Search port, project or app
         </div>
 
-        <div class="g-row">
-          <div class="g-port p-agent">3000</div>
-          <div class="g-info">
-            <div class="g-name">next-server <span class="g-net">network</span></div>
-            <div class="g-path">~/Code/shop-web</div>
-            <div class="g-meta"><span class="g-badge k-agent">✦ Claude Code</span> 2h 14m · 182 MB</div>
+        <div class="p-list">
+          <div class="g-head"><img src="assets/launchers/claude.png" alt="" /><b>Claude Code</b><span class="n">2</span><span class="all">Stop All</span></div>
+          <div class="row on">
+            <div class="r-main">
+              <div class="r-port">3000</div>
+              <div class="r-info"><div class="r-title">storefront</div><div class="r-cmd">next dev --turbo</div></div>
+              <div class="r-time old">2d 13h</div><div class="r-stop"></div>
+            </div>
+            <dl class="r-detail">
+              <div><dt>Folder</dt><dd>~/Code/storefront</dd></div>
+              <div><dt>Process</dt><dd>node · PID 48211 · 412 MB</dd></div>
+              <div><dt>Started by</dt><dd>zsh (48190) → Claude Code</dd></div>
+            </dl>
           </div>
-          <div class="g-confirm">Stop</div>
-        </div>
-        <div class="g-row">
-          <div class="g-port p-term">5173</div>
-          <div class="g-info">
-            <div class="g-name">node</div>
-            <div class="g-path">~/Code/landing-page</div>
-            <div class="g-meta"><span class="g-badge k-term">▸ iTerm2</span> 25m · 64 MB</div>
+          <div class="row">
+            <div class="r-main">
+              <div class="r-port">8799</div>
+              <div class="r-info"><div class="r-title">export</div><div class="r-cmd">python -m http.server 8799</div></div>
+              <div class="r-time old">23d 0h</div><div class="r-stop"></div>
+            </div>
           </div>
-          <div class="g-stop"></div>
-        </div>
-        <div class="g-row">
-          <div class="g-port p-agent">8787</div>
-          <div class="g-info">
-            <div class="g-name">workerd</div>
-            <div class="g-path">~/Code/api-worker</div>
-            <div class="g-meta"><span class="g-badge k-agent">✦ Codex</span> 1d 3h · 41 MB</div>
+
+          <div class="g-head"><img src="assets/launchers/codex.png" alt="" /><b>Codex</b><span class="n">1</span></div>
+          <div class="row">
+            <div class="r-main">
+              <div class="r-port">4321</div>
+              <div class="r-info"><div class="r-title">landing-page</div><div class="r-cmd">bun run dev</div></div>
+              <div class="r-confirm">Stop</div>
+            </div>
           </div>
-          <div class="g-stop"></div>
-        </div>
-        <div class="g-row">
-          <div class="g-port p-svc small">27017</div>
-          <div class="g-info">
-            <div class="g-name">mongod</div>
-            <div class="g-path">/opt/homebrew</div>
-            <div class="g-meta"><span class="g-badge k-svc">⚙ Background service</span> 35d 1h</div>
+
+          <div class="g-head"><img src="assets/launchers/iterm.png" alt="" /><b>iTerm2</b><span class="n">1</span></div>
+          <div class="row">
+            <div class="r-main">
+              <div class="r-port">8000</div>
+              <div class="r-info"><div class="r-title">billing-api</div><div class="r-cmd">uvicorn app.main:app --reload</div></div>
+              <div class="r-time">41m</div><div class="r-stop"></div>
+            </div>
           </div>
-          <div class="g-stop"></div>
+
+          <div class="g-head"><img src="assets/launchers/cursor.png" alt="" /><b>Cursor</b><span class="n">2</span></div>
+          <div class="row">
+            <div class="r-main">
+              <div class="r-port">5173</div>
+              <div class="r-info">
+                <div class="r-title">dashboard <span class="more">+1</span>
+                  <svg width="12" height="9" viewBox="0 0 16 12" fill="#f59e42"><path d="M8 2.2c2.3 0 4.4.9 6 2.4l1.2-1.3A10.5 10.5 0 0 0 8 .4 10.5 10.5 0 0 0 .8 3.3L2 4.6a8.6 8.6 0 0 1 6-2.4zm0 3.4c1.4 0 2.7.5 3.6 1.4l1.3-1.3A7 7 0 0 0 8 3.8 7 7 0 0 0 3.1 5.7L4.4 7c1-.9 2.2-1.4 3.6-1.4zm0 3.3c-.5 0-1 .2-1.3.5L8 11l1.3-1.6c-.3-.3-.8-.5-1.3-.5z"/></svg>
+                </div>
+                <div class="r-cmd">vite --host</div>
+              </div>
+              <div class="r-time">3h 12m</div><div class="r-stop"></div>
+            </div>
+          </div>
+
+          <div class="g-head"><img src="assets/launchers/docker.png" alt="" /><b>Docker</b><span class="n">1</span></div>
+          <div class="row">
+            <div class="r-main">
+              <div class="r-port">5432</div>
+              <div class="r-info"><div class="r-title">postgres</div><div class="r-cmd">postgres -D /var/lib/postgresql/data</div></div>
+              <div class="r-time">6d 0h</div><div class="r-stop"></div>
+            </div>
+          </div>
         </div>
 
-        <div class="g-foot">
-          <span>Updated 1s ago</span>
-          <b>Stop all 4 shown</b>
-        </div>
+        <div class="p-foot"><span>7 ports · 6 processes</span><b>Stop All…</b></div>
       </div>
     </div>
   </div>
 </div>
 
-<div class="full-divider"></div>
+<hr class="rule" />
 
-<!-- ── Problem ───────────────────────────────────────────────────────────── -->
-<div class="problem">
-  <div class="terminal-line">
-    <span class="cmd">$ npm run dev</span><br />
-    <span class="err">Error: listen EADDRINUSE: address already in use :::3000</span>
-  </div>
-  <p>
-    Sound familiar? Between your terminals, your editor and the AI agents that spin up dev servers
-    and forget about them, ports pile up. <strong>PortBar shows you all of them — and who to blame.</strong>
-  </p>
-</div>
-
-<div class="full-divider"></div>
-
-<!-- ── Features ──────────────────────────────────────────────────────────── -->
-<div class="section" id="features">
-  <div class="section-label">Features</div>
-  <h2 class="section-title">Everything you need.<br /><span class="grad-text">Nothing you don't.</span></h2>
-
-  <div class="bento">
-    <div class="card wide">
-      <div class="glow" style="background:#8b5cf6"></div>
-      <div class="card-icon">🕵️</div>
-      <h3>Knows who started it</h3>
-      <p>
-        PortBar walks each process's parent chain — and when the launching shell is long gone, reads the
-        environment the server inherited — to tell you whether it came from you, your editor, or an AI
-        coding agent running in the background.
+<!-- ── The problem ──────────────────────────────────────────────────────── -->
+<section>
+  <div class="wrap problem">
+    <div>
+      <div class="log">
+        <span class="cmd">$ npm run dev</span><br />
+        <span class="err">Error: listen EADDRINUSE: address already in use :::3000</span>
+      </div>
+    </div>
+    <div>
+      <h2>Something is already on port 3000. What is it?</h2>
+      <p class="sub">
+        Terminals, editors and coding agents all start dev servers, and they don't always stop them.
+        PortBar shows which one is holding the port, which project it belongs to, and how long it has been running.
       </p>
-      <div class="badges">
-        <span class="badge k-agent">Claude Code</span>
-        <span class="badge k-agent">Codex</span>
-        <span class="badge k-agent">Gemini CLI</span>
-        <span class="badge k-agent">Aider</span>
-        <span class="badge k-editor">VS Code</span>
-        <span class="badge k-editor">Cursor</span>
-        <span class="badge k-editor">Zed</span>
-        <span class="badge k-term">Terminal</span>
-        <span class="badge k-term">iTerm2</span>
-        <span class="badge k-term">Warp</span>
-        <span class="badge k-term">Ghostty</span>
-        <span class="badge k-svc">Docker</span>
-        <span class="badge k-svc">launchd</span>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="glow" style="background:#ef4444"></div>
-      <div class="card-icon">⏹️</div>
-      <h3>Stop in two clicks</h3>
-      <p>Click stop, click again to confirm. If a process ignores the polite request, PortBar offers a Force Kill.</p>
-      <div class="flow">
-        <span style="background:rgba(255,255,255,0.06)">■</span><span class="arrow">→</span>
-        <span style="background:rgba(239,68,68,0.9)">Stop</span><span class="arrow">→</span>
-        <span style="background:rgba(251,146,60,0.9)">Force Kill</span>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-icon">📁</div>
-      <h3>See the project</h3>
-      <p>Every port shows the folder it was started from. Jump to it in Finder or open it in your browser.</p>
-      <div class="mini-path">~/Code/shop-web</div>
-    </div>
-
-    <div class="card">
-      <div class="glow" style="background:#fb923c"></div>
-      <div class="card-icon">📡</div>
-      <h3>Spot exposed ports</h3>
-      <p>Servers listening on all interfaces get a <span style="color:var(--orange);font-weight:600">network</span> tag — anyone on your Wi-Fi can reach them.</p>
-    </div>
-
-    <div class="card">
-      <div class="card-icon">🔢</div>
-      <h3>Live count in your menu bar</h3>
-      <p>Glance up to see how many ports are open. The list refreshes every few seconds while it's open.</p>
-    </div>
-
-    <div class="card">
-      <div class="glow" style="background:#0ea5e9"></div>
-      <div class="card-icon">🪶</div>
-      <h3>Tiny &amp; native</h3>
-      <p>Pure Swift and SwiftUI. No Electron, no runtime, no background daemon. Updates itself in one click.</p>
-      <div class="stat-row">
-        <div class="stat"><b class="grad-text">~1 MB</b><span>download</span></div>
-        <div class="stat"><b class="grad-text">0</b><span>dependencies</span></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-icon">⌨️</div>
-      <h3>Open from anywhere</h3>
-      <p>Press <strong>⌃⌥P</strong>, type a port, process or folder, hit Return to open it. Hide the menu bar icon entirely if you prefer.</p>
-    </div>
-
-    <div class="card">
-      <div class="glow" style="background:#f472b6"></div>
-      <div class="card-icon">🫧</div>
-      <h3>Readable anywhere</h3>
-      <p>A frosted panel that drops from the menu bar and stays readable over any window. Drag it anywhere to keep it open.</p>
     </div>
   </div>
-</div>
+</section>
 
-<div class="full-divider"></div>
+<hr class="rule" />
 
-<!-- ── How it works ──────────────────────────────────────────────────────── -->
-<div class="section">
-  <div class="section-label">How it works</div>
-  <h2 class="section-title">Three steps.<br /><span class="grad-text">That's it.</span></h2>
-  <div class="steps-wrap">
-    <div class="step">
-      <div class="step-num">1</div>
-      <h3>Install</h3>
-      <p>Download, unzip, drag PortBar to Applications and open it. It sits quietly in your menu bar — no Dock icon.</p>
+<!-- ── Features ─────────────────────────────────────────────────────────── -->
+<section id="features">
+  <div class="wrap">
+    <h2>What it shows you</h2>
+
+    <div class="features">
+      <div class="feature">
+        <h3>Who started it</h3>
+        <p>Ports are grouped under the app that launched them, with that app's own icon. It works even after the shell that started the server has closed.</p>
+      </div>
+      <div class="feature">
+        <h3>Which project</h3>
+        <p>Each row is named after the project folder, with the command underneath. Open the folder in Finder or the port in your browser.</p>
+      </div>
+      <div class="feature">
+        <h3>How long it has run</h3>
+        <p>A server that a coding session left running for more than a day shows its time <span class="o">in orange</span>.</p>
+      </div>
+      <div class="feature">
+        <h3>Stop in two clicks</h3>
+        <p>Click the stop button, then confirm. Stop everything one app started from its group name. A process that ignores the request gets a Force Kill button.</p>
+      </div>
+      <div class="feature">
+        <h3>Ports open to your network</h3>
+        <p>A server listening on every interface gets an orange Wi-Fi mark: other devices on your network can reach it.</p>
+      </div>
+      <div class="feature">
+        <h3>Open it from anywhere</h3>
+        <p>Menu bar, Dock, or <kbd>⌃⌥P</kbd>. Type a port, project or app name and press Return to open the first match.</p>
+      </div>
     </div>
-    <div class="step">
-      <div class="step-num">2</div>
-      <h3>Click the icon</h3>
-      <p>See every open port with its process, project folder, uptime, memory and who launched it.</p>
-    </div>
-    <div class="step">
-      <div class="step-num">3</div>
-      <h3>Stop what you don't need</h3>
-      <p>Free up port 3000 in two clicks — or clear out every forgotten dev server at once.</p>
-    </div>
+
+    <p class="known">
+      <b>Recognises</b> Claude Code, Codex, Gemini CLI, Aider, Cursor, VS Code, Windsurf, Zed, JetBrains IDEs,
+      Terminal, iTerm2, Warp, Ghostty, kitty, tmux, Docker and OrbStack.
+    </p>
   </div>
-</div>
+</section>
 
-<div class="full-divider"></div>
+<hr class="rule" />
 
-<!-- ── Privacy ───────────────────────────────────────────────────────────── -->
-<div class="section">
-  <div class="section-label">Privacy</div>
-  <h2 class="section-title">Zero permissions.<br /><span class="grad-text">Zero tracking.</span></h2>
-  <p class="section-sub">PortBar reads the same information as <code>lsof</code> and <code>ps</code> — nothing more.</p>
-  <div class="privacy-grid">
-    <div class="privacy-card">
-      <div class="pi">🔓</div>
-      <div>
-        <h3>No special access</h3>
+<!-- ── Privacy ──────────────────────────────────────────────────────────── -->
+<section>
+  <div class="wrap">
+    <h2>It asks for nothing</h2>
+    <p class="sub">PortBar reads the same information as <code>lsof</code> and <code>ps</code>.</p>
+    <div class="two">
+      <div class="feature">
+        <h3>No permissions</h3>
         <p>No Accessibility, no Screen Recording, no admin password. It can only stop processes that belong to you.</p>
       </div>
-    </div>
-    <div class="privacy-card">
-      <div class="pi">🛡️</div>
-      <div>
+      <div class="feature">
         <h3>Nothing leaves your Mac</h3>
-        <p>No telemetry, no analytics, no account. The only request it makes is an optional daily update check to GitHub — switch it off anytime.</p>
+        <p>No telemetry and no account. The only request it makes is a daily update check to GitHub, which you can switch off in Settings.</p>
       </div>
     </div>
   </div>
-</div>
+</section>
 
-<div class="full-divider"></div>
+<hr class="rule" />
 
-<!-- ── Download ──────────────────────────────────────────────────────────── -->
-<div class="section" id="download">
-  <div class="dl-section">
-    <img src="assets/icon.png" class="dl-icon" alt="PortBar" />
-    <div class="dl-title">Download PortBar</div>
-    <p class="dl-sub">Free, forever. No account. No strings attached.</p>
-
-    <div class="dl-btn-wrap">
-      <a href="https://github.com/developer-pritam/mac-open-port/releases/latest/download/PortBar.zip"
-         class="btn btn-primary" id="dl-btn">
-        <svg width="15" height="15" viewBox="0 0 20 20" fill="currentColor"><path d="M10 14l-5-5h3V3h4v6h3l-5 5zm-7 2h14v2H3v-2z"/></svg>
-        Download PortBar (.zip)
-      </a>
+<!-- ── Download ─────────────────────────────────────────────────────────── -->
+<section id="download">
+  <div class="wrap dl">
+    <div class="dl-main">
+      <img src="assets/icon.png" alt="PortBar" />
+      <h2>Download PortBar</h2>
+      <p class="sub">Free and open source.</p>
+      <a href="https://github.com/developer-pritam/mac-open-port/releases/latest/download/PortBar.zip" class="btn btn-primary btn-lg" id="dl-btn">Download PortBar.zip</a>
+      <p class="req">macOS 14 Sonoma or later<br />Apple Silicon and Intel · about 1 MB</p>
     </div>
-    <p class="dl-req">Requires macOS 14 Sonoma or later &nbsp;·&nbsp; Apple Silicon &amp; Intel</p>
-    <p class="dl-req" style="margin-top:14px">Or install from Terminal, with no macOS warning:</p>
-    <pre style="display:inline-block;margin:8px auto 0;padding:10px 16px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);font:13px ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all;max-width:100%;overflow-x:auto">curl -fsSL https://portbar.developerpritam.in/install.sh | sh</pre>
 
-    <!-- Gatekeeper warning callout — shown after download click -->
+    <div class="steps">
+      <div class="step"><div><strong>Fastest: one line in Terminal.</strong> It installs PortBar into Applications and opens it, with no macOS warning.
+        <div class="term" style="margin-top:12px">
+          <span class="prompt">$</span>
+          <span id="install-cmd-2">curl -fsSL https://portbar.developerpritam.in/install.sh | sh</span>
+          <button class="copy" type="button" data-copy="install-cmd-2">Copy</button>
+        </div>
+      </div></div>
+      <div class="step"><div><strong>Or download the zip</strong>, unzip it and move PortBar.app to your Applications folder.</div></div>
+      <div class="step"><div>Open PortBar. Because the zip was downloaded in a browser, macOS will block it the first time.
+        <a href="#gatekeeper-callout" id="gk-link">How to open it</a>.</div></div>
+      <div class="step"><div>The panel opens. After that, click the PortBar icon in your menu bar or Dock. <strong>Launch at login</strong> is in Settings, behind the gear button.</div></div>
+    </div>
+  </div>
+
+  <div class="wrap">
     <div class="gatekeeper-callout" id="gatekeeper-callout">
-      <div class="gk-header">
-        <span class="gk-icon">⚠️</span>
-        <strong>macOS will block the app on first launch — here's how to open it</strong>
-      </div>
-      <p class="gk-intro">
-        Because PortBar isn't from the App Store, macOS shows a security dialog.
-        You'll see <em>"PortBar.app Not Opened"</em> with <strong>Done</strong> and
-        <strong>Move to Bin</strong> buttons. <u>Do not click Move to Bin.</u>
-        Follow these steps instead:
+      <h3>macOS blocks the app on first launch. Here is how to open it.</h3>
+      <p>
+        PortBar is not from the App Store, so macOS shows a dialog saying <strong>"PortBar.app Not Opened"</strong>,
+        with <strong>Done</strong> and <strong>Move to Bin</strong> buttons. Do not click Move to Bin.
       </p>
-      <div class="gk-steps">
-        <div class="gk-step">
-          <div class="gk-n">1</div>
-          <div class="gk-text">Click <strong>Done</strong> to dismiss the dialog.</div>
-        </div>
-        <div class="gk-step">
-          <div class="gk-n">2</div>
-          <div class="gk-text">Open <strong>System Settings</strong> → <strong>Privacy &amp; Security</strong>.</div>
-        </div>
-        <div class="gk-step">
-          <div class="gk-n">3</div>
-          <div class="gk-text">
-            Scroll down to the <strong>Security</strong> section. You'll see:<br/>
-            <span class="gk-quote">"PortBar was blocked from use because it is not from an identified developer."</span><br/>
-            Click <strong>Open Anyway</strong>.
-          </div>
-        </div>
-        <div class="gk-step">
-          <div class="gk-n">4</div>
-          <div class="gk-text">
-            Enter your <strong>password</strong> or use <strong>Touch ID</strong> to confirm.
-            PortBar will launch. You only need to do this <strong>once</strong>.
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="install-steps">
-      <div class="install-step">
-        <div class="install-n">1</div>
-        <div class="install-text"><strong>Unzip</strong> the downloaded file and move <strong>PortBar.app</strong> to your <strong>/Applications</strong> folder.</div>
-      </div>
-      <div class="install-step">
-        <div class="install-n">2</div>
-        <div class="install-text">
-          Launch PortBar. If macOS blocks it, go to <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.
-          <a href="#gatekeeper-callout" class="gk-learn-more" onclick="document.getElementById('gatekeeper-callout').classList.add('visible');return false;">See step-by-step guide ↑</a>
-        </div>
-      </div>
-      <div class="install-step">
-        <div class="install-n">3</div>
-        <div class="install-text">Click the <strong>PortBar icon</strong> in your menu bar or Dock — that's it. No permissions to grant.</div>
-      </div>
-      <div class="install-step">
-        <div class="install-n">4</div>
-        <div class="install-text">Optional: turn on <strong>Launch at login</strong> in <strong>Settings</strong> (the gear button) so it's always there.</div>
-      </div>
+      <ol>
+        <li>Click <strong>Done</strong>.</li>
+        <li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>.</li>
+        <li>Scroll to <strong>Security</strong>. Next to "PortBar was blocked…", click <strong>Open Anyway</strong>.</li>
+        <li>Confirm with your password or Touch ID. PortBar opens, and you only do this once.</li>
+      </ol>
     </div>
   </div>
-</div>
+</section>
 
-<!-- ── Footer ────────────────────────────────────────────────────────────── -->
 <footer>
-  <div class="footer-left">
-    <img src="assets/icon.png" alt="PortBar" />
-    <span>
-      <strong>PortBar</strong> &nbsp;—&nbsp;
-      Made with ♥ by <a href="https://developerpritam.in" style="color:var(--sky)">Pritam</a>
-    </span>
-  </div>
-
-  <div class="footer-links">
-    <a href="https://developerpritam.in/donate" class="footer-link orange" target="_blank" rel="noopener">☕ Buy me a coffee</a>
-    <a href="https://developerpritam.in" class="footer-link blue" target="_blank" rel="noopener">🌐 Portfolio</a>
-    <a href="https://github.com/developer-pritam/mac-open-port" class="footer-link" target="_blank" rel="noopener">
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-      GitHub
-    </a>
+  <div class="wrap">
+    <span>PortBar, by <a href="https://developerpritam.in" style="color:var(--text)">Pritam</a></span>
+    <div class="foot-links">
+      <a href="https://developerpritam.in/donate" target="_blank" rel="noopener">Buy me a coffee</a>
+      <a href="https://developerpritam.in" target="_blank" rel="noopener">Portfolio</a>
+      <a href="https://github.com/developer-pritam/mac-open-port" target="_blank" rel="noopener">GitHub</a>
+    </div>
   </div>
 </footer>
 
 <script>
-  // Show the Gatekeeper guide as soon as the user clicks Download
   (function () {
-    var btn = document.getElementById('dl-btn');
+    // Show the "how to open it" guide when someone downloads the zip or asks for it.
     var callout = document.getElementById('gatekeeper-callout');
-    if (!btn || !callout) return;
-    btn.addEventListener('click', function () {
+    function reveal(scroll) {
       callout.classList.add('visible');
-      setTimeout(function () {
-        callout.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 300);
+      if (scroll) setTimeout(function () { callout.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
+    }
+    document.getElementById('dl-btn').addEventListener('click', function () { reveal(true); });
+    document.getElementById('gk-link').addEventListener('click', function (e) { e.preventDefault(); reveal(true); });
+
+    // Copy buttons for the install command.
+    document.querySelectorAll('.copy').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var text = document.getElementById(button.dataset.copy).textContent;
+        navigator.clipboard.writeText(text).then(function () {
+          button.textContent = 'Copied';
+          setTimeout(function () { button.textContent = 'Copy'; }, 1600);
+        });
+      });
     });
   })();
 </script>
