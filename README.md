@@ -12,15 +12,18 @@ PortBar lives in your menu bar and shows everything listening on your Mac: which
 
 ## Features
 
+- **Grouped by who started it** — every port sits under the app that launched it, with that app's own icon: Claude Code, Cursor, your terminal, Docker. Hover a group to stop everything it started.
 - **Knows who started it** — walks each process's parent chain to find the launcher (Claude Code, Codex, Gemini CLI, Aider, Cursor, VS Code, Zed, JetBrains, Terminal, iTerm2, Warp, Ghostty, tmux, Docker…). When the launching shell has already exited, it reads the environment the server inherited instead.
 - **Stop in two clicks** — click ■, click again to confirm (SIGTERM). If the process ignores it, the button turns into **Force Kill** (SIGKILL). Hold ⌥ to force kill straight away.
-- **See the project** — every port shows the folder it was started from; reveal it in Finder or open `localhost:<port>` in your browser.
+- **See the project** — every port is named after the project folder it was started from; reveal it in Finder or open `localhost:<port>` in your browser.
+- **Spot forgotten servers** — anything a coding session left running for more than a day shows its running time in orange.
 - **Spot exposed ports** — servers listening on all interfaces get a `network` tag.
 - **Live count in the menu bar** — the icon shows how many ports are open.
 - **Open from anywhere** — press **⌃⌥P** (configurable) to open the panel with the search field focused; Return opens the top match in your browser.
-- **Hide the menu bar icon** — turn off *Show Status Bar Icon* and use the shortcut instead, or open PortBar from Spotlight to bring the panel back.
-- **Search & filter** — by port, process, folder, or launcher type. macOS and app-helper ports are hidden by default.
-- **Liquid Glass panel** — native glass on macOS 26 (frosted blur on older versions), light and dark, sizes itself to its content. Drag it by the header to keep it open where you want it.
+- **Menu bar, Dock, or both** — PortBar shows in the Dock and the ⌘Tab switcher as well as the menu bar. Turn either off in Settings.
+- **Search** — by port, process, folder or launcher ("claude", "docker"). macOS, app-helper and the agents' own ports are hidden by default.
+- **Readable anywhere** — a frosted, mostly solid panel in light and dark that sizes itself to its content. Drag it by the header to keep it open where you want it.
+- **Settings window** — menu bar and Dock icons, shortcut, launch at login and updates in one place, with a short how-to-use guide.
 - **Built-in updates** — *Check for Updates…* (and an optional daily check) installs new GitHub releases in place and relaunches.
 - **Tiny & private** — ~1 MB universal app, no dependencies, no permissions, no telemetry. The only network request is the optional update check to GitHub.
 
@@ -35,12 +38,22 @@ No special permissions are needed. PortBar reads the same information as `lsof` 
 
 ---
 
-## Installation (pre-built)
+## Installation
+
+In Terminal:
+
+```bash
+curl -fsSL https://portbar.developerpritam.in/install.sh | sh
+```
+
+This downloads the latest release into `/Applications` and opens it. macOS shows no warning, because a copy fetched with `curl` is not quarantined.
+
+### Manual download
 
 1. Download `PortBar.zip` from the [Releases](../../releases) page.
 2. Unzip and drag **PortBar.app** to `/Applications`.
 3. Open it. If macOS blocks it, go to **System Settings → Privacy & Security** and click **Open Anyway** (unsigned app — only needed once).
-4. Click the terminal icon in your menu bar, or press **⌃⌥P**. Settings (status bar icon, shortcut, launch at login, updates) live in the `⋯` menu.
+4. The panel opens. After that, click the icon in your menu bar or Dock, or press **⌃⌥P**. Settings (menu bar icon, Dock icon, shortcut, launch at login, updates) open from the gear button in the panel.
 
 To uninstall: choose **Quit PortBar** from the `⋯` menu, then move `PortBar.app` to Trash.
 
@@ -89,12 +102,14 @@ Icon designs are drawn in code in `scripts/IconDesigns.swift`.
 PortBar/
 ├── Sources/PortBar/
 │   ├── main.swift            # NSApplication setup
-│   ├── AppDelegate.swift     # Status item, glass panel lifecycle, menu bar glyph
+│   ├── AppDelegate.swift     # Status item, panel lifecycle, Dock icon, menus, menu bar glyph
 │   ├── PortStore.swift       # Observable state, filtering, stop/force-kill, launch at login
 │   ├── PortScanner.swift     # lsof/ps parsing, launcher detection
-│   ├── PanelView.swift       # SwiftUI panel: header, search, filters, rows, settings menu
+│   ├── PanelView.swift       # SwiftUI panel: header, search, groups and rows
+│   ├── SettingsWindow.swift  # Settings window: preferences and how to use
 │   ├── Settings.swift        # Status bar icon, shortcut and update preferences
 │   ├── HotKey.swift          # Global shortcut (Carbon RegisterEventHotKey, no permissions)
+│   ├── Snapshot.swift        # --snapshot <dir> [--demo]: renders the panel to PNG files
 │   └── Updater.swift         # GitHub Releases update check + in-place install
 ├── Resources/AppIcon.icns
 ├── docs/                     # GitHub Pages website
@@ -121,7 +136,7 @@ PortBar/
 
 **Stopping** — `kill(pid, SIGTERM)`, then polls for up to 1.5 s. Processes that survive are offered a SIGKILL.
 
-**Panel** — a borderless, non-activating `NSPanel` at status-bar level hosting SwiftUI via `NSHostingView`. The window itself never resizes: it stays at its maximum size and is fully transparent, while the glass (`NSGlassEffectView` on macOS 26, `NSVisualEffectView` before that, wrapped for SwiftUI) is laid out as the content's background — so it always matches the content exactly. Clicks on the transparent remainder fall through to the app underneath. The list gets whatever height the header and footer leave and scrolls past that.
+**Panel** — a borderless, non-activating `NSPanel` at status-bar level hosting SwiftUI via `NSHostingView`. The window itself never resizes: it stays at its maximum size and is fully transparent, while the backdrop (an `NSVisualEffectView` blur under a mostly solid fill, wrapped for SwiftUI) is laid out as the content's background — so it always matches the content exactly. Clicks on the transparent remainder fall through to the app underneath. The list gets whatever height the header and footer leave and scrolls past that.
 
 **Shortcut** — Carbon `RegisterEventHotKey`, which needs no Accessibility permission. Re-launching the app (`applicationShouldHandleReopen`) also opens the panel, so it's reachable with the icon hidden.
 
