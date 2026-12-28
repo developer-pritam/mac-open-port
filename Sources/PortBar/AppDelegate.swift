@@ -37,8 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var draggedTopLeft: NSPoint?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // The bundle is a menu bar app (LSUIElement); the Dock icon is added at run time so it can be switched off.
-        NSApp.setActivationPolicy(settings.showDockIcon ? .regular : .accessory)
+        // A menu bar app: it is in the Dock only while one of its windows (Settings, About) is open.
+        NSApp.setActivationPolicy(.accessory)
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
+            // The window is still on screen while this is delivered, so look again on the next turn.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateDockIcon() } }
+        }
         buildMainMenu()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -58,17 +62,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         settings.$showStatusBarIcon
             .sink { [weak self] visible in self?.statusItem.isVisible = visible }
-            .store(in: &cancellables)
-        settings.$showDockIcon
-            .dropFirst()
-            .sink { [weak self] visible in
-                guard let self else { return }
-                let wasVisible = self.panel.isVisible
-                // The settings window needs the app to stay a regular one until it closes.
-                NSApp.setActivationPolicy(visible || self.settingsIsOpen ? .regular : .accessory)
-                // Changing the policy can take focus away, which closes the panel: bring it back.
-                if wasVisible { DispatchQueue.main.async { self.showPanel() } }
-            }
             .store(in: &cancellables)
         HotKey.onPress = { [weak self] in self?.togglePanel() }
         settings.$shortcut
@@ -104,11 +97,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
 
-    /// Switching to PortBar with ⌘Tab shows the panel too (a Dock click arrives as a reopen instead).
-    func applicationDidBecomeActive(_ notification: Notification) {
-        guard settings.showDockIcon, panel != nil, !panel.isVisible, !settingsIsOpen,
-              NSApp.currentEvent?.type != .leftMouseUp else { return }
-        showPanel()
+    /// In the Dock while a normal window is open, out of it once the last one closes. The app keeps running in the menu bar.
+    private func updateDockIcon() {
+        let hasWindow = NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel && $0 === panel) }
+        let wanted: NSApplication.ActivationPolicy = hasWindow ? .regular : .accessory
+        if NSApp.activationPolicy() != wanted { NSApp.setActivationPolicy(wanted) }
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
@@ -120,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return menu
     }
 
-    /// The menus only appear with the Dock icon on, but ⌘C / ⌘V / ⌘A in the search field need them either way.
+    /// The menus only appear while the app is in the Dock, but ⌘C / ⌘V / ⌘A in the search field need them either way.
     private func buildMainMenu() {
         let main = NSMenu()
 
@@ -161,10 +154,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hidePanel()
         if settingsWindow == nil {
             let controller = SettingsWindowController(store: store, settings: settings, updater: updater)
-            controller.onClose = { [weak self] in
-                guard let self else { return }
-                DispatchQueue.main.async { NSApp.setActivationPolicy(self.settings.showDockIcon ? .regular : .accessory) }
-            }
             settingsWindow = controller
         }
         NSApp.setActivationPolicy(.regular)
@@ -172,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func showAbout() {
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [
             .credits: NSAttributedString(
@@ -183,7 +173,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Launching the app again (Spotlight, Finder, `open -a PortBar`) shows the panel — the way back when the icon is hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showPanel()
+        // A Dock click while Settings is open should bring Settings forward, not drop the panel over it.
+        if settingsIsOpen { settingsWindow?.show() } else { showPanel() }
         return false
     }
 

@@ -20,10 +20,10 @@ PortBar lives in your menu bar and shows everything listening on your Mac: which
 - **Spot exposed ports** — servers listening on all interfaces get a `network` tag.
 - **Live count in the menu bar** — the icon shows how many ports are open.
 - **Open from anywhere** — press **⌃⌥P** (configurable) to open the panel with the search field focused; Return opens the top match in your browser.
-- **Menu bar, Dock, or both** — PortBar shows in the Dock and the ⌘Tab switcher as well as the menu bar. Turn either off in Settings.
+- **Stays out of your Dock** — PortBar lives in the menu bar. It appears in the Dock only while its Settings window is open.
 - **Search** — by port, process, folder or launcher ("claude", "docker"). macOS, app-helper and the agents' own ports are hidden by default.
 - **Readable anywhere** — a frosted, mostly solid panel in light and dark that sizes itself to its content. Drag it by the header to keep it open where you want it.
-- **Settings window** — menu bar and Dock icons, shortcut, launch at login and updates in one place, with a short how-to-use guide.
+- **Settings window** — menu bar icon, shortcut, launch at login and updates in one place, with a short how-to-use guide.
 - **Built-in updates** — *Check for Updates…* (and an optional daily check) installs new GitHub releases in place and relaunches.
 - **Tiny & private** — ~1 MB universal app, no dependencies, no permissions, no telemetry. The only network request is the optional update check to GitHub.
 
@@ -53,7 +53,7 @@ This downloads the latest release into `/Applications` and opens it. macOS shows
 1. Download `PortBar.zip` from the [Releases](../../releases) page.
 2. Unzip and drag **PortBar.app** to `/Applications`.
 3. Open it. If macOS blocks it, go to **System Settings → Privacy & Security** and click **Open Anyway** (unsigned app — only needed once).
-4. The panel opens. After that, click the icon in your menu bar or Dock, or press **⌃⌥P**. Settings (menu bar icon, Dock icon, shortcut, launch at login, updates) open from the gear button in the panel.
+4. The panel opens. After that, click the icon in your menu bar, or press **⌃⌥P**. Settings (menu bar icon, shortcut, launch at login, updates) open from the gear button in the panel.
 
 To uninstall: choose **Quit PortBar** from the `⋯` menu, then move `PortBar.app` to Trash.
 
@@ -102,7 +102,7 @@ Icon designs are drawn in code in `scripts/IconDesigns.swift`.
 PortBar/
 ├── Sources/PortBar/
 │   ├── main.swift            # NSApplication setup
-│   ├── AppDelegate.swift     # Status item, panel lifecycle, Dock icon, menus, menu bar glyph
+│   ├── AppDelegate.swift     # Status item, panel lifecycle, menus, menu bar glyph
 │   ├── PortStore.swift       # Observable state, filtering, stop/force-kill, launch at login
 │   ├── PortScanner.swift     # lsof/ps parsing, launcher detection
 │   ├── PanelView.swift       # SwiftUI panel: header, search, groups and rows

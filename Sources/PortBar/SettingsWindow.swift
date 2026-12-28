@@ -10,7 +10,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let window = NSWindow(
             // Tall enough to show every preference without scrolling, when the screen allows it.
             contentRect: NSRect(x: 0, y: 0, width: SettingsView.width,
-                                height: min(780, (NSScreen.main?.visibleFrame.height ?? 800) - 60)),
+                                height: min(720, (NSScreen.main?.visibleFrame.height ?? 800) - 60)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -122,11 +122,6 @@ struct SettingsView: View {
                 Toggle("", isOn: $settings.showStatusBarIcon).toggleStyle(.switch).labelsHidden()
             }
             rowDivider
-            SettingRow(icon: "dock.rectangle", title: "Show in Dock",
-                       description: "Also adds PortBar to the ⌘Tab switcher.") {
-                Toggle("", isOn: $settings.showDockIcon).toggleStyle(.switch).labelsHidden()
-            }
-            rowDivider
             SettingRow(icon: "keyboard", title: "Open shortcut",
                        description: "Opens the panel from anywhere.") {
                 Picker("", selection: $settings.shortcut) {
@@ -192,7 +187,7 @@ struct SettingsView: View {
             sectionLabel("Quick Start")
             VStack(alignment: .leading, spacing: 14) {
                 StepRow(number: 1, title: "Open the panel",
-                        text: "Click the PortBar icon in the menu bar or the Dock"
+                        text: "Click the PortBar icon in the menu bar"
                             + (settings.shortcut == .off ? "." : ", or press \(settings.shortcut.title)."))
                 StepRow(number: 2, title: "See who started each port",
                         text: "Ports sit under the app that launched them: a coding agent, your editor, your terminal or Docker.")

@@ -36,14 +36,12 @@ final class AppSettings: ObservableObject {
     private let defaults = UserDefaults.standard
 
     @Published var showStatusBarIcon: Bool { didSet { defaults.set(showStatusBarIcon, forKey: "showStatusBarIcon") } }
-    @Published var showDockIcon: Bool { didSet { defaults.set(showDockIcon, forKey: "showDockIcon") } }
     @Published var shortcut: Shortcut { didSet { defaults.set(shortcut.rawValue, forKey: "shortcut") } }
     @Published var autoCheckUpdates: Bool { didSet { defaults.set(autoCheckUpdates, forKey: "autoCheckUpdates") } }
 
     init() {
-        defaults.register(defaults: ["showStatusBarIcon": true, "showDockIcon": true, "autoCheckUpdates": true])
+        defaults.register(defaults: ["showStatusBarIcon": true, "autoCheckUpdates": true])
         showStatusBarIcon = defaults.bool(forKey: "showStatusBarIcon")
-        showDockIcon = defaults.bool(forKey: "showDockIcon")
         shortcut = Shortcut(rawValue: defaults.string(forKey: "shortcut") ?? "") ?? .ctrlOptP
         autoCheckUpdates = defaults.bool(forKey: "autoCheckUpdates")
     }
@@ -51,7 +49,7 @@ final class AppSettings: ObservableObject {
     /// How to bring the panel back when the menu bar icon is hidden.
     var reopenHint: String {
         shortcut == .off
-            ? "Open PortBar from \(showDockIcon ? "the Dock" : "Spotlight") to show this panel."
-            : "Press \(shortcut.title), or open PortBar from \(showDockIcon ? "the Dock" : "Spotlight"), to show this panel."
+            ? "Open PortBar from Spotlight to show this panel."
+            : "Press \(shortcut.title), or open PortBar from Spotlight, to show this panel."
     }
 }
